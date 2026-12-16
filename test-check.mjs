@@ -68,7 +68,11 @@ t('個別ルールの制度にも配信データの締切を使う', PROGRAMS.ev
   !sourceIds.has(p.id) || byId.get(p.id)?.deadline === deliveredById.get(p.id)?.deadline));
 if (site !== ROOT) {
   t('公開データに全制度の受付状態を含む', ALL_PROGRAMS.every(p => Boolean(p.statusLabel)));
-  t('一部受付の表示が一致する', source.filter(p => p.applicationStatus === 'partial').every(p => byId.get(p.id)?.statusLabel === '一部受付'));
+  const buildDay = readFileSync(join(site, 'index.html'), 'utf8').match(/v(\d{4}\.\d{2}\.\d{2})/)[1].replaceAll('.', '-');
+  t('一部受付と期限経過後の表示が一致する', source.filter(p => p.applicationStatus === 'partial').every(p => {
+    const ended = p.applicationDeadlines?.length && p.applicationDeadlines.every(date => date < buildDay);
+    return byId.get(p.id)?.statusLabel === (ended ? '受付終了（締切日経過）' : '一部受付');
+  }));
 }
 const unavailable = await startChecker(async () => ({ ok: false, status: 404 }));
 t('制度データが取得できない場合は内蔵の個別ルールだけで判定できる',

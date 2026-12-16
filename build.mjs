@@ -32,6 +32,12 @@ const SITE_VERSION = `v${sortYear}.${String(sortMonth).padStart(2, '0')}.${Strin
 const programs = JSON.parse(readFileSync(join(ROOT, 'data/programs.data.json'), 'utf8'));
 const expiredPrograms = [];
 for (const p of programs) {
+  // Only conditional entries with an explicit final date can expire automatically.
+  if (p.applicationStatus === 'partial' && p.applicationDeadlines?.length &&
+      p.applicationDeadlines.every(date => date < sortBaseDate)) {
+    p.applicationStatus = 'closed';
+    p.dlExpired = true;
+  }
   if (!p.dlUrgent) continue;
   const deadlineTime = expiredDeadlineTimeOf(p, sortBaseDate);
   if (deadlineTime === null) continue;

@@ -1006,22 +1006,22 @@ const PROGRAMS = [
  {
   id:'osaka_pref', name:'大阪府芸術文化振興補助金',
   funder:'大阪府（審査: 大阪アーツカウンシル）', region:'大阪府',
-  deadline:'令和8年度分終了（次回は例年12月頃）', dlUrgent:false,
-  amount:'上限100万円・補助率1/2以内',
-  payment:'未確認（後払いと推定）',
+  deadline:'2027年1月29日17時まで。大阪府行政オンラインシステムで申請', dlUrgent:false,
+  amount:'原則上限100万円。対象経費の2分の1と、対象経費から収入を引いた額のうち低い額。要件により上限200万円の場合あり',
+  payment:'実績報告書の提出が必要。振込時期は府へ要確認',
   cashflow:'未確認',
   src:'https://www.pref.osaka.lg.jp/o070100/bunka/news/geibunhojo.html',
   rules:[
     p=> (p.prefecture==='大阪府') ? PASS('大阪府内の団体') : FAIL('大阪府内の団体','大阪府外は対象外'),
     p=> isOrg(p) ? PASS('団体である') : FAIL('団体である','個人は対象外（団体のみ）'),
-    p=> CHECK('子ども・青少年中心の鑑賞機会提供事業','次世代育成を主目的とする鑑賞機会提供事業が対象か要確認'),
+    p=> CHECK('府内で公開する芸術文化事業','団体の活動実績、一般公開・非営利等の条件を確認'),
   ]
  },
  {
   id:'osaka_kids', name:'輝け！子どもパフォーマー事業補助金',
   funder:'大阪府', region:'大阪府',
-  deadline:'令和8年度分終了（次回は例年12月頃）', dlUrgent:false,
-  amount:'上限30万円',
+  deadline:'2027年1月29日17時まで。大阪府行政オンラインシステムで申請', dlUrgent:false,
+  amount:'対象経費から入場料等の収入を差し引いた額の範囲内で上限30万円。要件により上限100万円の場合あり',
   payment:'未確認',
   cashflow:'未確認',
   src:'https://www.pref.osaka.lg.jp/o070100/bunka/news/kodomo_p.html',
@@ -1032,16 +1032,16 @@ const PROGRAMS = [
  },
  {
   id:'arts_kansai', name:'アーツサポート関西 公募助成',
-  funder:'関西・大阪21世紀協会', region:'関西2府4県',
-  deadline:'2026年度分終了（次回は例年12月頃）', dlUrgent:false,
-  amount:'区分別の総額配分（B申請=総額300万を配分 等）',
+  funder:'関西・大阪21世紀協会', region:'関西元気文化圏（2府8県）',
+  deadline:'申請登録は2027年1月8日23時59分まで。登録後の書類提出は1月9日23時59分必着', dlUrgent:false,
+  amount:'Aは寄付型、Bは総額300万円を配分、Cは寄金ごとに条件が異なります。',
   payment:'未確認',
   cashflow:'未確認',
   src:'https://artssupport-kansai.or.jp/grant_guidelines.html',
   rules:[
-    p=> (p.prefecture==='大阪府') ? PASS('関西2府4県が拠点') : (p.prefecture==='その他' ? CHECK('関西2府4県が拠点','滋賀/京都/大阪/兵庫/奈良/和歌山が拠点か要確認') : FAIL('関西2府4県が拠点','拠点が関西2府4県でない')),
-    p=> PASS('個人・団体いずれも応募可（区分による）'),
-    p=> (hasStageGenre(p)||hasMusicGenre(p)||hasVisualArtGenre(p)||hasLiteraryTraditionalGenre(p)) ? PASS('美術・音楽・舞台芸術・伝統芸能が対象') : FAIL('美術・音楽・舞台芸術・伝統芸能が対象','映像のみでは対象外'),
+    p=> ['京都府','大阪府','滋賀県','兵庫県','奈良県','和歌山県','福井県','三重県','徳島県','鳥取県'].includes(p.prefecture) ? PASS('A・B申請の対象地域') : CHECK('活動拠点','A・Bは関西元気文化圏。Cは寄金ごとに確認'),
+    p=> CHECK('応募区分','Aは団体、Bは個人・団体、Cは寄金別。重複申請不可'),
+    p=> CHECK('対象分野','Bの音楽はクラシックを除く。A・Cは各募集条件を確認'),
   ]
  },
  /* ===== 名古屋・愛知 ===== */
