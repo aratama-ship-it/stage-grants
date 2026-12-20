@@ -87,3 +87,51 @@ test('BUILD_SHA指定時は全生成HTMLにbuild-sha metaを埋め込む', () =>
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('検索用URLとサイトマップ、終了後の候補が受付一覧と一致する', () => {
+  const output = mkdtempSync(join(tmpdir(), 'grants-search-'));
+  try {
+    const built = spawnSync(process.execPath, ['build.mjs'], {
+      cwd: ROOT, encoding: 'utf8',
+      env: { ...process.env, BUILD_OUTPUT_DIR: output, BUILD_REFERENCE_DATE: '2026-12-20T12:00:00+09:00' },
+    });
+    assert.equal(built.status, 0, built.stderr);
+    const base = `https://${readFileSync(join(ROOT, 'CNAME'), 'utf8').trim()}/`;
+    const sitemap = readFileSync(join(output, 'sitemap.xml'), 'utf8');
+    const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]);
+    const remaining = new Set(urls);
+    assert.equal(remaining.size, urls.length);
+    const calendar = readFileSync(join(output, 'calendar.html'), 'utf8');
+    const titles = new Set();
+    for (const path of htmlFilesUnder(output)) {
+      const file = relative(output, path).split('\\').join('/');
+      const html = readFileSync(path, 'utf8');
+      const url = base + (file === 'index.html' ? '' : file);
+      assert.ok(remaining.delete(url), url);
+      assert.equal(html.match(/<link rel="canonical"/g)?.length, 1, file);
+      assert.ok(html.includes(`<link rel="canonical" href="${url}">`), file);
+      assert.ok(html.includes(`<meta property="og:url" content="${url}">`), file);
+      const title = html.match(/<title>(.*?)<\/title>/)?.[1];
+      assert.ok(title && !titles.has(title) && html.includes(`property="og:title" content="${title}"`), file);
+      titles.add(title);
+      const section = html.match(/<section class="card alternatives"([^>]*)>([\s\S]*?)<\/section>/);
+      if (!section) continue;
+      assert.ok(section[2].includes('href="../calendar.html"'));
+      const start = Number(section[1].match(/data-closes-at="(\d+)"/)?.[1] || 0);
+      assert.equal(section[1].includes(' hidden'), start > 0, file);
+      const links = [...section[2].matchAll(/data-choice href="([^"]+)" data-closes-at="(\d+)"/g)];
+      assert.ok(links.length <= 3);
+      assert.equal(new Set(links.map(m => m[1])).size, links.length);
+      for (const [, name, end] of links) {
+        assert.notEqual('grants/' + name, file);
+        const anchor = `<a class="gitem" href="grants/${name}">`;
+        const card = calendar.split(anchor)[1]?.split('</a>')[0];
+        const cutoff = card?.match(/data-closes-at="(\d+)"[^>]*>受付中<\/span>/)?.[1];
+        assert.ok(start < Number(end) && Number(end) <= Number(cutoff), file + ' -> ' + name);
+      }
+    }
+    assert.equal(remaining.size, 0);
+  } finally {
+    rmSync(output, {recursive:true, force:true});
+  }
+});

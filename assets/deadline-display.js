@@ -37,6 +37,15 @@
       }
     }
 
+    for (const panel of document.querySelectorAll('[data-alternatives]')) {
+      panel.hidden = Number(panel.dataset.closesAt) > now;
+      for (const link of panel.querySelectorAll('[data-choice]')) {
+        link.hidden = !(Number(link.dataset.closesAt) > now);
+      }
+      const heading = panel.querySelector('h2');
+      if (heading) heading.hidden = !panel.querySelector('[data-choice]:not([hidden])');
+    }
+
     if (openList) {
       const open = reconcile(openList, now, limit);
       const partial = reconcile(partialList, now);

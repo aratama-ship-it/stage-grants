@@ -136,14 +136,14 @@ const HOME_CSS = `
 // ---- 共通レイアウト ----
 function layout({ title, desc, rel, body, active, extraCss = '' }) {
   const nav = [
-    ['index.html', 'ホーム', 'home'],
+    ['', 'ホーム', 'home'],
     ['grants.html', '助成金を探す', 'grants'],
     ['calendar.html', '締切カレンダー', 'calendar'],
     ['check.html', '適格性チェック', 'check'],
     ['saved.html', 'あとで見る <span class="saved-count" aria-label="保存件数">0</span>', 'saved'],
     ['about.html', 'このサイトについて', 'about'],
   ].map(([href, label, key]) =>
-    `<a href="${rel}${href}"${key === active ? ' class="on"' : ''}>${label}</a>`
+    `<a href="${rel + href || './'}"${key === active ? ' class="on"' : ''}>${label}</a>`
   ).join('');
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -318,7 +318,7 @@ ${body}
 掲載情報の更新には時間差があります。締切・条件は変動するため、最終判断は各助成元の最新の募集要項でご確認ください。<br>
 <a href="${rel}about.html">このサイトについて</a> ・ <a href="${rel}saved.html">あとで見る</a> ・ <a href="${rel}privacy.html">プライバシー</a> ・ <a href="${rel}disclaimer.html">免責事項・情報訂正</a>
 </div></footer>${body.includes('data-closes-at=') ? `
-<script src="${rel}assets/deadline-display.js"></script>` : ''}
+<script src="${rel}assets/deadline-display.js?v=2"></script>` : ''}
 </body>
 </html>`;
 }
@@ -401,7 +401,7 @@ function write(rel, html) {
 <meta property="og:image:alt" content="助成ものさし — あなたの時間を、もっと芸術へ。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${BASE_URL}assets/og-card.png">`;
-  html = html.replace(/(<meta name="description" content="[\s\S]*?">)/, `$1\n${head}`);
+  html = html.replace(/(<meta name="description" content="[\s\S]*?">)/, (meta) => `${meta}\n${head}`);
   WRITTEN_PAGES.push(rel);
   const abs = join(OUTPUT_ROOT, rel);
   mkdirSync(dirname(abs), { recursive: true });
@@ -533,7 +533,7 @@ form.addEventListener('submit',function(e){
 apply();
 })();
 </script>`;
-  write('grants.html', layout({ title: `助成金一覧（${programs.length}制度）｜${SITE_NAME}`, desc: `文化芸術の助成金${programs.length}制度を地域別に一覧。締切・助成額・支給時期・応募条件つき。`, rel: '', active: 'grants', body, extraCss: SEARCH_CSS }));
+  write('grants.html', layout({ title: `文化芸術の助成金一覧（${programs.length}制度）｜${SITE_NAME}`, desc: `文化芸術の助成金${programs.length}制度を地域別に一覧。締切・助成額・支給時期・応募条件つき。`, rel: '', active: 'grants', body, extraCss: SEARCH_CSS }));
 }
 
 // ---- 締切カレンダー ----
@@ -546,7 +546,7 @@ ${openCards(openPrograms, '')}
 <div data-partial-list>${partialPrograms.map((p) => gitem(p, '')).join('')}</div>
 <h2 id="past">現在は募集終了・次回待ち（<span data-count="past">${otherPrograms.length}</span>）</h2>
 <div data-past-list>${otherPrograms.map((p) => gitem(p, '')).join('')}</div>`;
-  write('calendar.html', layout({ title: `締切カレンダー・募集状況｜${SITE_NAME}`, desc: `文化芸術助成の受付中・募集終了・次回の目安を一覧。`, rel: '', active: 'calendar', body }));
+  write('calendar.html', layout({ title: `文化芸術の助成金｜締切カレンダー｜${SITE_NAME}`, desc: `文化芸術助成の受付中・募集終了・次回の目安を一覧。`, rel: '', active: 'calendar', body }));
 }
 
 // ---- 地域別ページ ----
@@ -578,7 +578,47 @@ ${list.map((p) => gitem(p, '../')).join('')}`;
 }
 
 // ---- 制度別ページ ----
+const ALTERNATIVE_CSS = `
+.alternatives h2{margin:0}
+.alternatives a{display:flex;flex-direction:column;justify-content:center;min-height:44px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.alternatives [data-choice]{padding:8px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.alternatives strong{text-decoration:underline;text-underline-offset:3px}
+.alternatives small{font-size:13px;color:var(--sub)}
+.alternatives [hidden],.alternatives[hidden]{display:none}`;
+
+// Use the same status and deadline as the listing. A broad genre tag alone
+// does not make an out-of-area grant suitable for a local project.
+function alternatives(p) {
+  if (!p.closesAt && !/^(受付終了|募集期間外)/.test(recruitStatus(p).label)) return '';
+  const area = bucketOf(p.region);
+  const choices = [];
+  for (const q of openPrograms) {
+    if (p.id === q.id || q.applicationStatus || !(q.closesAt > (p.closesAt || referenceDate.getTime()))) continue;
+    if (/予算の範囲内|先着|定員|要確認/.test(q.deadline)) continue;
+    const common = (p.genres || []).filter(tag => q.genres?.includes(tag));
+    if (!common.length) continue;
+    const local = area.key !== 'national' && p.region.startsWith(area.label)
+      && q.region.startsWith(area.label) && (p.region.startsWith(q.region) || q.region.startsWith(p.region));
+    const nationwide = q.region === '全国' && p.genres.length <= 2 && common.includes(q.genres[0]);
+    if (!local && !nationwide) continue;
+    choices.push({item:q, until:q.closesAt, rank:(local ? 10 : 0) + common.length,
+      reason:[q.region, common.join('・'), q.amount].join(' ／ '),
+      scope:nationwide ? q.conditions.find(c => !/^(個人・団体いずれも応募可|ジャンル不問)。?$/.test(c)) : ''});
+  }
+  const rows = choices.sort((a,b) => b.rank - a.rank || a.item.closesAt - b.item.closesAt)
+    .slice(0,3).map(({item,until,reason,scope}) => `<a data-choice href="${esc(item.id)}.html" data-closes-at="${until}">
+<strong>${esc(item.name)}</strong>
+<small>${esc(reason)}</small>${scope ? `<small>${esc(scope)}</small>` : ''}
+<small>${esc(displayDeadline(item))}</small></a>`).join('');
+  return `<section class="card alternatives" data-alternatives data-nosnippet${expiryAttrs(p)}${p.closesAt ? ' hidden' : ''}>
+${rows ? `<h2>同じ分野で受付中の助成</h2>${rows}` : ''}
+<a href="../calendar.html">受付中の助成を一覧で見る</a>
+</section>`;
+}
+
+
 for (const p of programs) {
+  const panel = alternatives(p);
   const related = programs.filter((q) => q.funder === p.funder && q.id !== p.id).slice(0, 5);
   const genreLinks = genresOf(p).map((tag) => {
     const g = GENRES.find((x) => x.tag === tag);
@@ -589,6 +629,7 @@ for (const p of programs) {
 <p class="lede">${esc(p.funder)} ・ ${esc(p.region)}</p>
 <div class="tags">${statusTags(p)}</div>
 <button class="save-toggle save-inline" type="button" data-save-id="${esc(p.id)}" data-save-name="${esc(p.name)}" aria-pressed="false">☆ あとで見る</button>
+${panel}
 <div class="card">
 <div class="kv"><div class="k">受付状態</div><div class="v"${expiryAttrs(p, recruitStatus(p, true).label)}>${recruitStatus(p).label}</div></div>
 <div class="kv"><div class="k">受付状況・締切</div><div class="v"${expiryAttrs(p, displayDeadline(p, true))}>${esc(displayDeadline(p))}</div></div>
@@ -602,11 +643,11 @@ ${(p.relatedSources || []).map((source) => `<p class="note"><a href="${esc(sourc
 ${p.verified ? `<p class="verified fresh">✓ 最終確認：${esc(p.verified)}（${esc(p.verificationSource || '主催者公式ページ')}）</p>` : ''}
 <p class="verified">掲載情報は更新のタイミングにより、最新の募集状況と異なる場合があります。応募前に必ず公式の最新要項をご確認ください。</p>
 </div>
-<p><a class="cta" href="../check.html">この条件で適格性をチェックする →</a></p>
+<p><a class="cta" href="../check.html">自分の条件で助成金を探す →</a></p>
 <!-- ad-slot: 記事内広告。ADSENSE_CLIENT 設定時に自動広告で配信（同意後のみ） -->
 ${related.length ? `<h2>同じ助成元の他の制度</h2>${related.map((q) => gitem(q, '../')).join('')}` : ''}
 <div class="discl">判定・掲載情報は募集要項の明示内容に基づく参考情報で、採択可能性や最終的な適格性を保証するものではありません。応募前に必ず公式の最新要項をご確認ください。</div>`;
-  write(`grants/${p.id}.html`, layout({ title: `${esc(p.name)}｜${esc(p.funder)}の助成金｜${SITE_NAME}`, desc: `${esc(p.funder)}「${esc(p.name)}」。${esc(p.region)}／${esc(p.amount)}／支給:${esc(p.cashflow)}。締切・応募条件・出典を掲載。`, rel: '../', active: 'grants', body }));
+  write(`grants/${p.id}.html`, layout({ title: `${p.name}｜応募条件・助成額・締切｜${SITE_NAME}`, desc: `${p.funder}「${p.name}」の募集情報。${p.region}。${p.amount}。支給時期・締切・応募条件と公式の出典を掲載しています。`, rel: '../', active: 'grants', body, extraCss: panel ? ALTERNATIVE_CSS : '' }));
 }
 
 // ---- あとで見る・比較 ----
@@ -665,10 +706,10 @@ write('privacy.html', layout({
   body: `<h1>プライバシーポリシー</h1>
 <div class="card">
 <h2>アクセス解析・Cookie</h2>
-<p>本サイトは、サービス改善のためのアクセス解析（Google Analytics 等）や広告配信のためにCookie等を利用する場合があります。これらを利用する際は、初回アクセス時に同意バナーを表示し、<strong>「同意する」を選んだ場合にのみ解析・広告のスクリプトを読み込みます</strong>。「拒否」を選んだ場合、これらは読み込まれません。${ANALYTICS_GA4 || ADSENSE_CLIENT ? '' : '（現時点では解析・広告は未導入で、Cookieによる追跡は行っていません。）'}</p>
-<p>同意の選択はお使いのブラウザに保存されます。取り消すには、ブラウザのサイトデータ（localStorage）を削除してください。</p>
+<p>当サイトでは、ページの改善のために <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a> を利用しています。閲覧されたページ、参照元のサイト、端末の種類、読み込み時間などを集計します。この計測にはCookieを使いません。</p>
+${ANALYTICS_GA4 || ADSENSE_CLIENT ? `<p>Google Analyticsや広告のスクリプトは、初回の同意画面で「同意する」を選んだ場合にのみ読み込みます。同意の選択はブラウザに保存され、サイトデータを削除すると取り消せます。</p>` : '<p>現在、Google Analyticsと広告配信は利用していません。</p>'}
 <h2>広告について</h2>
-<p>本サイトは運営費のためにディスプレイ広告（Google AdSense 等）を掲載する場合があります。広告の配信にはCookie等が利用され、上記のとおり同意した場合にのみ読み込まれます。広告の内容・配信は配信事業者により行われ、助成情報の掲載内容や適格性の判定結果・並び順に影響することはありません。（本サイトでは商用サービスへのアフィリエイト送客は行いません。）</p>
+<p>本サイトは運営費のためにディスプレイ広告（Google AdSense 等）を掲載する場合があります。広告の配信にはCookie等が利用され、同意画面で同意した場合にのみ読み込まれます。広告の内容・配信は配信事業者により行われ、助成情報の掲載内容や適格性の判定結果・並び順に影響することはありません。（本サイトでは商用サービスへのアフィリエイト送客は行いません。）</p>
 <h2>適格性チェックの入力内容について</h2>
 <p>適格性チェックツールに入力いただいた条件（拠点・分野・実績など）は、<strong>お使いのブラウザ内でのみ処理され、本サイトのサーバーや第三者に送信されることはありません</strong>。ページを閉じると入力内容は破棄されます。</p>
 <h2>「あとで見る」の保存内容について</h2>
@@ -730,15 +771,13 @@ if (OUTPUT_ROOT !== ROOT) {
 {
   const staticPages = ['check.html'];
   const pages = [...WRITTEN_PAGES, ...staticPages];
-  const verifiedByPath = new Map(programs
-    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(String(p.verified || '')))
-    .map((p) => [`grants/${p.id}.html`, p.verified]));
+  // 出典の確認日とページの変更日は異なるため、lastmod は付けない。
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map((rel) => {
-    const url = BASE_URL + rel.replace(/^index\.html$/, '');
-    const verified = verifiedByPath.get(rel);
-    return `<url><loc>${url}</loc>${verified ? `<lastmod>${verified}</lastmod>` : ''}</url>`;
+    const canonical = readFileSync(join(OUTPUT_ROOT, rel), 'utf8').match(/<link rel="canonical" href="([^"]+)">/)?.[1];
+    if (canonical !== BASE_URL + rel.replace(/^index\.html$/, '')) throw new Error(`Wrong canonical: ${rel}`);
+    return `<url><loc>${canonical}</loc></url>`;
   }).join('\n')}
 </urlset>`;
   writeFileSync(join(OUTPUT_ROOT, 'sitemap.xml'), sitemap);
