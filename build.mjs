@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deadlineWindowOf } from './lib/deadline-expiry.mjs';
+import { discoveryStyle, entryStyle, discoveryBody } from './lib/discovery-guide.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const OUTPUT_ROOT = process.env.BUILD_OUTPUT_DIR ? resolve(process.env.BUILD_OUTPUT_DIR) : ROOT;
@@ -463,6 +464,7 @@ ${CHIHO.map(([label, prefs]) => `<div class="prefgroup"><div class="gh">${label}
 <a class="stat-sister" href="${KOUBO_URL}" target="_blank" rel="noopener"><span class="stat-sister-kicker">姉妹サイト</span><span class="stat-sister-name">身体芸術・公募ものさしへ →</span></a>
 </div>
 ${searchForm()}
+<p><a class="discover-home" href="discover.html">活動から支援を探す →</a></p>
 <p><a class="cta" href="check.html">適格性チェックを試す →</a></p>
 
 <div class="tabs" role="tablist">
@@ -490,7 +492,7 @@ b.classList.add('on');
 document.getElementById('tab-'+b.dataset.tab).classList.remove('hidden');
 };});
 </script>`;
-  write('index.html', layout({ title: `${SITE_NAME}｜文化芸術の助成金を根拠つきで探す`, desc: `文化芸術・クリエイターの助成金を、締切・助成額・支給時期・応募条件つきで探せる無料サイト。舞台芸術・音楽・美術・映像・文芸/伝統芸能の${programs.length}制度を収録。`, rel: '', active: 'home', body, extraCss: SEARCH_CSS + HOME_CSS }));
+  write('index.html', layout({ title: `${SITE_NAME}｜文化芸術の助成金を根拠つきで探す`, desc: `文化芸術・クリエイターの助成金を、締切・助成額・支給時期・応募条件つきで探せる無料サイト。舞台芸術・音楽・美術・映像・文芸/伝統芸能の${programs.length}制度を収録。`, rel: '', active: 'home', body, extraCss: SEARCH_CSS + HOME_CSS + entryStyle }));
 }
 
 // ---- 制度一覧 ----
@@ -633,6 +635,7 @@ for (const p of programs) {
 <p class="lede">${esc(p.funder)} ・ ${esc(p.region)}</p>
 <div class="tags">${statusTags(p)}</div>
 <button class="save-toggle save-inline" type="button" data-save-id="${esc(p.id)}" data-save-name="${esc(p.name)}" aria-pressed="false">☆ あとで見る</button>
+<a class="discover-entry" href="../discover.html">活動から別の支援を探す →</a>
 ${panel}
 <div class="card">
 <div class="kv"><div class="k">受付状態</div><div class="v"${expiryAttrs(p, recruitStatus(p, true).label)}>${recruitStatus(p).label}</div></div>
@@ -651,7 +654,18 @@ ${p.verified ? `<p class="verified fresh">✓ 最終確認：${esc(p.verified)}�
 <!-- ad-slot: 記事内広告。ADSENSE_CLIENT 設定時に自動広告で配信（同意後のみ） -->
 ${related.length ? `<h2>同じ助成元の他の制度</h2>${related.map((q) => gitem(q, '../')).join('')}` : ''}
 <div class="discl">判定・掲載情報は募集要項の明示内容に基づく参考情報で、採択可能性や最終的な適格性を保証するものではありません。応募前に必ず公式の最新要項をご確認ください。</div>`;
-  write(`grants/${p.id}.html`, layout({ title: `${p.name}｜応募条件・助成額・締切｜${SITE_NAME}`, desc: `${p.funder}「${p.name}」の募集情報。${p.region}。${p.amount}。支給時期・締切・応募条件と公式の出典を掲載しています。`, rel: '../', active: 'grants', body, extraCss: panel ? ALTERNATIVE_CSS : '' }));
+  write(`grants/${p.id}.html`, layout({ title: `${p.name}｜応募条件・助成額・締切｜${SITE_NAME}`, desc: `${p.funder}「${p.name}」の募集情報。${p.region}。${p.amount}。支給時期・締切・応募条件と公式の出典を掲載しています。`, rel: '../', active: 'grants', body, extraCss: entryStyle + (panel ? ALTERNATIVE_CSS : '') }));
+}
+
+// ---- 活動から支援を探す ----
+{
+  const guide = JSON.parse(readFileSync(join(ROOT, 'data/discovery-topics.json'), 'utf8'));
+  const body = discoveryBody({guide, programs, now: referenceDate.getTime(), escape: esc});
+  write('discover.html', layout({
+    title: '活動から支援を探す｜助成ものさし',
+    desc: '公演、映画、写真集、子どもの創作など、活動の目的から助成や支援を探せます。公式資料と応募前に確かめたい条件を案内します。',
+    rel: '', body, extraCss: discoveryStyle,
+  }));
 }
 
 // ---- あとで見る・比較 ----
