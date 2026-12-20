@@ -108,6 +108,13 @@ test('検索用URLとサイトマップ、終了後の候補が受付一覧と�
       const html = readFileSync(path, 'utf8');
       const url = base + (file === 'index.html' ? '' : file);
       assert.ok(remaining.delete(url), url);
+      const expectedTags = file === 'index.html' ? 1 : 0;
+      const head = html.split('</head>')[0];
+      for (const name of ['google-site-verification', 'msvalidate.01']) {
+        const tag = `<meta name="${name}" content="`;
+        assert.equal(html.split(tag).length - 1, expectedTags, file);
+        assert.equal(head.includes(tag), expectedTags === 1, file);
+      }
       assert.equal(html.match(/<link rel="canonical"/g)?.length, 1, file);
       assert.ok(html.includes(`<link rel="canonical" href="${url}">`), file);
       assert.ok(html.includes(`<meta property="og:url" content="${url}">`), file);

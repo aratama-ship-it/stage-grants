@@ -386,7 +386,11 @@ function write(rel, html) {
   const url = BASE_URL + rel.replace(/^index\.html$/, '');
   const title = (html.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || SITE_NAME;
   const desc = (html.match(/<meta name="description" content="([\s\S]*?)">/) || [])[1] || '';
-  const head = `<link rel="canonical" href="${url}">
+  // 検索サービスの所有権確認用。各サイトのトップにだけ掲載する。
+  const verification = rel === 'index.html' ? `<meta name="google-site-verification" content="PlBuSP2JDArKLIrXIVIBEsnER4HpfACs1kgpcWQDSr8" />
+<meta name="msvalidate.01" content="AC786AFD96B4F441586E0E6A756D9F95" />
+` : '';
+  const head = `${verification}<link rel="canonical" href="${url}">
 <link rel="icon" type="image/png" href="${BASE_URL}assets/mascot-grants.png">
 <link rel="apple-touch-icon" href="${BASE_URL}assets/mascot-grants.png">
 <meta property="og:site_name" content="${esc(SITE_NAME)}">
