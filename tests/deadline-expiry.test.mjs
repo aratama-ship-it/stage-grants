@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
-import { deadlineWindowOf, expiredDeadlineTimeOf } from '../lib/deadline-expiry.mjs';
+import { applicationPeriodOf, deadlineWindowOf, expiredDeadlineTimeOf } from '../lib/deadline-expiry.mjs';
 
 const REFERENCE_DATE = '2026-10-01';
 
@@ -99,4 +100,112 @@ test('年を省略した締切は確認年に固定し、翌年の再生成で�
   const winter = { deadline: '2026年12月15日〜1月12日必着', verified: '2026-12-14' };
   assert.equal(expiredDeadlineTimeOf(winter, '2027-01-01'), null);
   assert.equal(expiredDeadlineTimeOf(winter, '2027-01-13'), Date.UTC(2027, 0, 12));
+});
+
+const january = { opens: '2027-01-08', closes: '2027-02-08' };
+const july = { opens: '2027-07-09', closes: '2027-08-09' };
+const listing = (applicationPeriods) => ({ id: 'period-fixture', applicationPeriods });
+
+test('日本時間の受付開始と締切を1ミリ秒単位で判定する', () => {
+  const opensAt = Date.parse('2027-01-08T00:00:00+09:00');
+  const closesAt = Date.parse('2027-02-09T00:00:00+09:00');
+  const item = listing([january]);
+  const fields = { opensAt, closesAt, deadlineDay: Date.parse(january.closes), opensLabel: '1月8日', timed: false };
+  assert.equal(applicationPeriodOf({ id: 'legacy' }, opensAt), null);
+  for (const [now, state] of [[opensAt - 1, 'upcoming'], [opensAt, 'open'], [closesAt - 1, 'open'], [closesAt, 'closed']]) {
+    assert.deepEqual(applicationPeriodOf(item, now), { state, ...fields });
+  }
+});
+
+test('時差つきの開始・締切時刻と開始ラベルを保持する', () => {
+  const opens = '2027-01-14T15:00:00+09:00';
+  const closes = '2027-02-03T15:00:00+09:00';
+  const item = listing([{ opens, closes }]);
+  const opensAt = Date.parse(opens);
+  const closesAt = Date.parse(closes);
+  assert.deepEqual(applicationPeriodOf(item, opensAt - 1), {
+    state: 'upcoming', opensAt, closesAt, deadlineDay: Date.parse('2027-02-03'), opensLabel: '1月14日15時', timed: true,
+  });
+  assert.equal(applicationPeriodOf(item, opensAt).state, 'open');
+  assert.equal(applicationPeriodOf(item, closesAt - 1).state, 'open');
+  assert.equal(applicationPeriodOf(item, closesAt).state, 'closed');
+});
+
+test('ロンドンで夏時間をまたぐ日付だけの期間は現地の0時で切り替わる', () => {
+  const item = { ...listing([{ opens: '2027-03-28', closes: '2027-03-29' }]), applicationTimeZone: 'Europe/London' };
+  const opensAt = Date.parse('2027-03-28T00:00:00Z');
+  const closesAt = Date.parse('2027-03-29T23:00:00Z');
+  assert.equal(applicationPeriodOf(item, opensAt - 1).state, 'upcoming');
+  assert.equal(applicationPeriodOf(item, opensAt).opensAt, opensAt);
+  assert.equal(applicationPeriodOf(item, opensAt).opensLabel, '3月28日');
+  assert.equal(applicationPeriodOf(item, closesAt - 1).closesAt, closesAt);
+  assert.equal(applicationPeriodOf(item, closesAt).state, 'closed');
+});
+
+test('期間の間は次回の開始日を示し、最後の期間の後に終了する', () => {
+  const item = listing([january, july]);
+  const gap = applicationPeriodOf(item, Date.parse('2027-02-09T00:00:00+09:00'));
+  assert.equal(gap.state, 'upcoming');
+  assert.equal(gap.opensLabel, '7月9日');
+  assert.equal(gap.deadlineDay, Date.parse(july.closes));
+  assert.deepEqual(applicationPeriodOf(item, Date.parse('2027-08-10T00:00:00+09:00')), { ...gap, state: 'closed' });
+});
+
+test('受付期間がちょうど366日なら有効', () => {
+  const item = listing([{ opens: '2027-01-01', closes: '2028-01-01' }]);
+  assert.equal(applicationPeriodOf(item, Date.parse('2027-02-01')).state, 'open');
+});
+
+test('選ばれない期間も検査し、不正な指定は理由と掲載IDを含むTypeErrorにする', () => {
+  const invalid = [
+    [listing([]), /nonempty/],
+    [listing(null), /nonempty/],
+    [listing([january, null]), /opens/],
+    [listing([january, { ...july, opens: '2027/07/09' }]), /opens/],
+    [listing([january, { ...july, opens: '2027-06-31' }]), /calendar date/],
+    [listing([january, { ...july, closes: '2027-08-32T15:00:00+09:00' }]), /closes/],
+    [listing([january, { ...july, closes: '2027-08-09T15:00:00' }]), /timezone/],
+    [listing([january, { ...july, closes: '2027-08-09T25:00:00Z' }]), /timestamp/],
+    [listing([january, { opens: '2027-08-10', closes: '2027-08-09' }]), /open before/],
+    [listing([{ opens: '2027-07-09T15:00Z', closes: '2027-07-09T16:00+01:00' }]), /open before/],
+    [listing([july, january]), /order/],
+    [listing([january, { ...july, opens: '2027-02-08' }]), /overlaps/],
+    [listing([january, { opens: '2027-02-09', closes: '2027-02-09' }]), /Combine consecutive periods into one/],
+    [listing([january, { opens: '2027-02-08T15:00:00Z', closes: '2027-02-09' }]), /Combine consecutive periods into one/],
+    [listing([{ opens: '2027-01-01', closes: '2028-01-02' }]), /exceeds 366 days/],
+    [listing([january, { ...july, applicationTimeZone: 'Asia/Tokyo' }]), /unexpected field "applicationTimeZone"/],
+    [{ id: 'period-fixture', application_periods: [january] }, /unexpected listing field "application_periods"/],
+    [{ ...listing([january]), Application_PeriodStart: '2027-01-01' }, /unexpected listing field "Application_PeriodStart"/],
+    [{ ...listing([january]), applicationPeriod: [july] }, /unexpected listing field "applicationPeriod"/],
+    ...Object.entries({
+      applicationDeadlines: [], applicationClosesAt: '', applicationStatus: 'closed', dlUrgent: true, dlOpen: true,
+    }).map(([key, value]) => [{ ...listing([january]), [key]: value }, new RegExp(key)]),
+  ];
+  for (const [item, reason] of invalid) {
+    for (const now of [Date.parse('2027-01-10'), Date.parse('2027-12-01')]) {
+      assert.throws(() => applicationPeriodOf(item, now), (error) =>
+        error instanceof TypeError && error.message.includes(item.id) && reason.test(error.message));
+    }
+  }
+});
+
+test('開始時刻を掲載のタイムゾーンで表示し、日本以外のときだけ現地時間を添える', () => {
+  const now = Date.parse('2027-01-01');
+  const closes = '2027-02-08';
+  for (const [opens, applicationTimeZone, expected] of [
+    ['2027-01-14T06:00:00Z', undefined, '1月14日15時'],
+    ['2027-01-14T15:30:00-10:00', undefined, '1月15日10時30分'],
+    ['2027-02-01T09:00:00+01:00', 'Europe/Paris', '2月1日9時（現地時間）'],
+    ['2027-02-01T07:15:00+09:00', 'Europe/Paris', '1月31日23時15分（現地時間）'],
+    ['2027-01-14T15:00:00Z', 'Asia/Tokyo', '1月15日0時'],
+  ]) {
+    const item = { ...listing([{ opens, closes }]), applicationTimeZone };
+    assert.equal(applicationPeriodOf(item, now).opensLabel, expected);
+  }
+});
+
+test('実データの期間指定がすべて検査を通る', () => {
+  const records = JSON.parse(readFileSync(new URL('../data/programs.data.json', import.meta.url), 'utf8'));
+  const periods = records.filter((record) => Object.hasOwn(record, 'applicationPeriods'));
+  for (const item of periods) assert.ok(applicationPeriodOf(item, Date.parse('2026-12-31')));
 });

@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deadlineWindowOf } from './lib/deadline-expiry.mjs';
+import { applicationOpeningSearchTextOf, applicationPeriodOf, deadlineWindowOf } from './lib/deadline-expiry.mjs';
 import { discoveryStyle, entryStyle, discoveryBody } from './lib/discovery-guide.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -32,7 +32,29 @@ const SITE_VERSION = `v${sortYear}.${String(sortMonth).padStart(2, '0')}.${Strin
 
 const programs = JSON.parse(readFileSync(join(ROOT, 'data/programs.data.json'), 'utf8'));
 const expiredPrograms = [];
+let upcomingCount = 0;
+let periodOpenCount = 0;
 for (const p of programs) {
+  const period = applicationPeriodOf(p, referenceDate.getTime());
+  if (period) {
+    p.period = period;
+    if (period.state === 'closed') {
+      p.dlUrgent = false;
+      p.dlExpired = true;
+      expiredPrograms.push({ item: p, deadlineTime: period.deadlineDay });
+    } else {
+      p.closesAt = period.closesAt;
+      if (period.state === 'open') {
+        p.dlUrgent = true;
+        periodOpenCount++;
+      } else {
+        p.opensAt = period.opensAt;
+        p.opensLabel = period.opensLabel;
+        upcomingCount++;
+      }
+    }
+    continue;
+  }
   // Only conditional entries with an explicit final date can expire automatically.
   const partial = p.applicationStatus === 'partial' && (p.applicationDeadlines?.length || p.applicationClosesAt);
   if (!p.dlUrgent && !partial) continue;
@@ -52,6 +74,8 @@ console.log(`[deadline-expiry] 基準日 ${sortBaseDate}（Asia/Tokyo）`);
 console.log(`[deadline-expiry] 受付中→受付終了に自動降格: ${expiredPrograms.length}件`);
 for (const { item, deadlineTime } of expiredPrograms) console.log(`  - ${item.id} ${item.name} / 締切 ${new Date(deadlineTime).toISOString().slice(0, 10)}`);
 console.log(`[deadline-expiry] 降格後の受付中: ${programs.filter((p) => p.dlUrgent).length}件`);
+console.log(`[deadline-expiry] 受付前: ${upcomingCount}件`);
+console.log(`[deadline-expiry] 期間によって受付中: ${periodOpenCount}件`);
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const BUILD_SHA_META = process.env.BUILD_SHA ? `<meta name="build-sha" content="${esc(process.env.BUILD_SHA)}">\n` : '';
@@ -235,6 +259,7 @@ h1{font-size:22px;margin:6px 0 6px}h2{font-size:17px;margin:26px 0 12px}
 .tag{font-size:11.5px;background:#f4f5fa;color:var(--sub);border-radius:6px;padding:3px 8px}
 .tag.cash{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .tag.dl{background:var(--dl-bg);color:var(--dl);font-weight:600}
+.tag.soon{background:var(--sister-bg);color:var(--sister);font-weight:600}
 .cta{display:inline-block;background:var(--accent);color:#fff;padding:11px 18px;border-radius:11px;font-weight:700}
 .cta:hover{text-decoration:none;opacity:.94}
 .kv{margin:10px 0}.kv .k{font-size:12px;color:var(--sub)}.kv .v{font-size:15px}
@@ -319,7 +344,7 @@ ${body}
 掲載情報の更新には時間差があります。締切・条件は変動するため、最終判断は各助成元の最新の募集要項でご確認ください。<br>
 <a href="${rel}about.html">このサイトについて</a> ・ <a href="${rel}saved.html">あとで見る</a> ・ <a href="${rel}privacy.html">プライバシー</a> ・ <a href="${rel}disclaimer.html">免責事項・情報訂正</a>
 </div></footer>${body.includes('data-closes-at=') ? `
-<script src="${rel}assets/deadline-display.js?v=2"></script>` : ''}
+<script src="${rel}assets/deadline-display.js?v=3"></script>` : ''}
 </body>
 </html>`;
 }
@@ -327,7 +352,8 @@ ${body}
 // 受付状態を締切テキストから機械判定（不確実なものは「要確認」に倒す）
 function recruitStatus(p, expired = p.dlExpired) {
   const t = p.deadline || '';
-  if (expired) return { label: p.applicationClosesAt ? '受付終了（締切時刻経過）' : '受付終了（締切日経過）', cls: '' };
+  if (expired) return { label: p.period?.timed || p.applicationClosesAt ? '受付終了（締切時刻経過）' : '受付終了（締切日経過）', cls: '' };
+  if (p.opensLabel) return { label: `${p.opensLabel}から受付`, cls: 'soon' };
   if (p.applicationStatus === 'partial') return { label: '一部受付', cls: 'ok' };
   if (p.applicationStatus === 'closed') return { label: '受付終了', cls: '' };
   if (p.dlUrgent) return { label: '受付中', cls: 'ok' };
@@ -337,8 +363,9 @@ function recruitStatus(p, expired = p.dlExpired) {
 function statusTags(p) {
   const t = [];
   const st = recruitStatus(p);
-  t.push(`<span class="tag${st.cls === 'ok' ? ' dl' : ''}"${expiryAttrs(p, recruitStatus(p, true).label)}>${st.label}</span>`);
-  if (p.dlUrgent) t.push(`<span class="tag dl"${expiryAttrs(p, displayDeadline(p, true))}>締切: ${esc(displayDeadline(p))}</span>`);
+  const tagClass = st.cls === 'soon' ? ' soon' : st.cls === 'ok' ? ' dl' : '';
+  t.push(`<span class="tag${tagClass}"${expiryAttrs(p, recruitStatus(p, true).label, '受付中')}>${st.label}</span>`);
+  if (p.dlUrgent || p.opensLabel) t.push(`<span class="tag ${p.opensLabel ? 'soon' : 'dl'}"${expiryAttrs(p, displayDeadline(p, true))}>締切: ${esc(displayDeadline(p))}</span>`);
   else t.push(`<span class="tag">${esc(displayDeadline(p))}</span>`);
   t.push(`<span class="tag">${esc(p.amount)}</span>`);
   t.push(`<span class="tag cash">支給: ${esc(p.cashflow)}</span>`);
@@ -350,12 +377,14 @@ function displayDeadline(p, expired = p.dlExpired) {
 }
 function searchTextOf(p) {
   return [p.name, p.funder, p.region, p.deadline, p.amount, p.payment, p.cashflow, p.note,
-    ...(p.conditions || []), ...genresOf(p)].filter(Boolean).join(' ');
+    ...(p.conditions || []), ...genresOf(p), ...applicationOpeningSearchTextOf(p)].filter(Boolean).join(' ');
 }
-function expiryAttrs(item, endedText) {
+function expiryAttrs(item, endedText, openText) {
   if (!item.closesAt) return '';
   const replacement = endedText === undefined ? '' : ` data-ended-text="${esc(endedText)}"`;
-  return ` data-closes-at="${item.closesAt}"${replacement}`;
+  const opening = item.opensAt === undefined ? '' : ` data-opens-at="${item.opensAt}"`;
+  const openingText = opening && openText !== undefined ? ` data-open-text="${esc(openText)}"` : '';
+  return ` data-closes-at="${item.closesAt}"${replacement}${opening}${openingText}`;
 }
 
 function openCards(items, rel, limit = Infinity) {
@@ -638,7 +667,7 @@ for (const p of programs) {
 <a class="discover-entry" href="../discover.html">活動から別の支援を探す →</a>
 ${panel}
 <div class="card">
-<div class="kv"><div class="k">受付状態</div><div class="v"${expiryAttrs(p, recruitStatus(p, true).label)}>${recruitStatus(p).label}</div></div>
+<div class="kv"><div class="k">受付状態</div><div class="v"${expiryAttrs(p, recruitStatus(p, true).label, '受付中')}>${recruitStatus(p).label}</div></div>
 <div class="kv"><div class="k">受付状況・締切</div><div class="v"${expiryAttrs(p, displayDeadline(p, true))}>${esc(displayDeadline(p))}</div></div>
 <div class="kv"><div class="k">助成額</div><div class="v">${esc(p.amount)}</div></div>
 <div class="kv"><div class="k">支給時期（キャッシュフロー）</div><div class="v">${esc(p.cashflow)}<br><span class="note">${esc(p.payment)}</span></div></div>
@@ -672,7 +701,8 @@ ${related.length ? `<h2>同じ助成元の他の制度</h2>${related.map((q) => 
 {
   const savedData = JSON.stringify(programs.map((p) => ({
     id: String(p.id), name: p.name, funder: p.funder, region: p.region,
-    deadline: p.dlExpired ? '受付終了 ／ ' + displayDeadline(p) : p.deadline, closesAt: p.closesAt, amount: p.amount, cashflow: p.cashflow,
+    deadline: p.dlExpired ? '受付終了 ／ ' + displayDeadline(p) : p.deadline,
+    closesAt: p.closesAt, opensAt: p.opensAt, opensLabel: p.opensLabel, amount: p.amount, cashflow: p.cashflow,
   }))).replace(/</g, '\\u003c');
   const body = `<h1>あとで見る・比較</h1>
 <p class="lede">気になる助成を一時保存し、締切・助成額・支給時期を横に並べて比べられます。</p>
@@ -684,7 +714,13 @@ ${related.length ? `<h2>同じ助成元の他の制度</h2>${related.map((q) => 
 <script>
 (()=>{const records=JSON.parse(document.getElementById('saved-data').textContent);const byId=new Map(records.map((item)=>[String(item.id),item]));const list=document.getElementById('saved-list');const empty=document.getElementById('saved-empty');const summary=document.getElementById('saved-summary');const clear=document.getElementById('saved-clear');
 const escapeHtml=(value)=>String(value??'').replace(/[&<>\"]/g,(char)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
-function render(){const ids=window.MonosashiSaved.get();const items=ids.map((id)=>byId.get(String(id))).filter(Boolean);summary.textContent=items.length?items.length+'件を保存しています':'保存は0件です';empty.hidden=items.length!==0;clear.hidden=items.length===0;list.innerHTML=items.map((item)=>'<article class="saved-card"><h2><a href="grants/'+escapeHtml(item.id)+'.html">'+escapeHtml(item.name)+'</a></h2><p class="saved-meta">'+escapeHtml(item.funder)+' ・ '+escapeHtml(item.region)+'</p><dl class="saved-fields"><dt>締切</dt><dd'+(item.closesAt ? ' data-closes-at="'+item.closesAt+'" data-ended-text="受付終了 ／ '+escapeHtml(item.deadline)+'"' : '')+'>'+escapeHtml(item.deadline)+'</dd><dt>助成額</dt><dd>'+escapeHtml(item.amount)+'</dd><dt>支給時期</dt><dd>'+escapeHtml(item.cashflow)+'</dd></dl><div class="saved-actions"><a href="grants/'+escapeHtml(item.id)+'.html">詳細を見る</a><button class="save-toggle" type="button" data-save-id="'+escapeHtml(item.id)+'" data-save-name="'+escapeHtml(item.name)+'" aria-pressed="true">★</button></div></article>').join('');window.MonosashiSaved.sync();window.dispatchEvent(new Event('monosashi:deadlines'))}
+function deadlineAttrs(item){
+  if (item.closesAt === undefined) return '';
+  const deadline = escapeHtml(item.deadline);
+  const opening = item.opensAt === undefined ? '' : ' data-opens-at="'+item.opensAt+'" data-open-text="'+deadline+'"';
+  return ' data-closes-at="'+item.closesAt+'" data-ended-text="受付終了 ／ '+deadline+'"'+opening;
+}
+function render(){const ids=window.MonosashiSaved.get();const items=ids.map((id)=>byId.get(String(id))).filter(Boolean);summary.textContent=items.length?items.length+'件を保存しています':'保存は0件です';empty.hidden=items.length!==0;clear.hidden=items.length===0;list.innerHTML=items.map((item)=>'<article class="saved-card"><h2><a href="grants/'+escapeHtml(item.id)+'.html">'+escapeHtml(item.name)+'</a></h2><p class="saved-meta">'+escapeHtml(item.funder)+' ・ '+escapeHtml(item.region)+'</p><dl class="saved-fields"><dt>締切</dt><dd'+deadlineAttrs(item)+'>'+escapeHtml(item.opensLabel ? item.opensLabel+'から受付 ／ '+item.deadline : item.deadline)+'</dd><dt>助成額</dt><dd>'+escapeHtml(item.amount)+'</dd><dt>支給時期</dt><dd>'+escapeHtml(item.cashflow)+'</dd></dl><div class="saved-actions"><a href="grants/'+escapeHtml(item.id)+'.html">詳細を見る</a><button class="save-toggle" type="button" data-save-id="'+escapeHtml(item.id)+'" data-save-name="'+escapeHtml(item.name)+'" aria-pressed="true">★</button></div></article>').join('');window.MonosashiSaved.sync();window.dispatchEvent(new Event('monosashi:deadlines'))}
 clear.addEventListener('click',()=>{window.MonosashiSaved.set([]);window.dispatchEvent(new CustomEvent('monosashi:saved'))});window.addEventListener('monosashi:saved',render);render()})();
 </script>`;
   write('saved.html', layout({ title: `あとで見る・比較｜${SITE_NAME}`, desc: `気になる文化芸術助成を端末内に保存し、締切・助成額・支給時期を比較できます。`, rel: '', active: 'saved', body }));
@@ -767,6 +803,7 @@ if (OUTPUT_ROOT !== ROOT) {
     deadline: displayDeadline(p),
     dlUrgent: p.dlUrgent,
     closesAt: p.closesAt,
+    opensAt: p.opensAt,
     statusLabel: recruitStatus(p).label,
     endedLabel: p.closesAt ? recruitStatus(p, true).label : undefined,
     amount: p.amount,

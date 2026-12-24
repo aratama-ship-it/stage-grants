@@ -112,6 +112,7 @@
   .tag{font-size:11.5px;background:#f4f5fa;color:var(--sub);border-radius:7px;padding:3px 8px}
   .tag.cash{background:var(--accent-soft);color:var(--accent);font-weight:600}
   .tag.dl{background:#fff4f0;color:#b5511f;font-weight:600}
+  .tag.soon{background:#eef3ff;color:#3355e0;font-weight:600}
   .rule{display:flex;gap:9px;padding:8px 0;border-top:1px dashed var(--line);font-size:13px}
   .rule:first-of-type{border-top:none}
   .rule .ic{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;
@@ -149,7 +150,7 @@
 </style>
 <script>window.__SITE_TRACKING={ga4:"",adsClient:"",privacyUrl:"privacy.html"};</script>
 <script src="assets/tracking.js" defer></script>
-<script src="assets/deadline-display.js" defer></script>
+<script src="assets/deadline-display.js?v=3" defer></script>
 </head>
 <body>
 <div class="nav"><div class="nav-in"><span class="brand">助成ものさし</span><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="メニューを開く"><span class="bar"></span><span class="bar"></span><span class="bar"></span></button><div class="nav-links" id="site-menu"><a href="./">ホーム</a><a href="grants.html">助成金を探す</a><a href="calendar.html">締切カレンダー</a><a href="check.html" class="on">適格性チェック</a><a href="saved.html">あとで見る <span class="saved-count" aria-label="保存件数">0</span></a><a href="about.html">このサイトについて</a></div></div></div>
@@ -1470,7 +1471,10 @@ function run(){
 
   function renderCard(a, bodyHidden){
     const v=V[a.verdict];
+    const upcoming = Number.isFinite(a.pr.opensAt);
     const expiry = Number.isFinite(a.pr.closesAt) ? ` data-closes-at="${a.pr.closesAt}"` : '';
+    const opening = upcoming ? ` data-opens-at="${a.pr.opensAt}"` : '';
+    const deadlineClass = upcoming ? 'soon' : a.pr.statusLabel && a.pr.dlUrgent ? 'dl' : '';
     const source = /^https?:\/\//i.test(a.pr.src) ? escapeHtml(a.pr.src) : '';
     let s=`<div class="res">
       <div class="res-head" onclick="this.parentNode.querySelector('.res-body').classList.toggle('hidden')">
@@ -1482,8 +1486,8 @@ function run(){
       </div>
       <div class="res-body${bodyHidden?' hidden':''}">
         <div class="meta">
-          ${a.pr.statusLabel ? `<span class="tag"${expiry} data-ended-text="${escapeHtml(a.pr.endedLabel || '受付終了')}">${escapeHtml(a.pr.statusLabel)}</span>` : ''}
-          <span class="tag ${a.pr.statusLabel && a.pr.dlUrgent?'dl':''}"${expiry} data-ended-text="締切: ${escapeHtml(a.pr.deadline)}">締切: ${escapeHtml(a.pr.deadline)}</span>
+          ${a.pr.statusLabel ? `<span class="tag"${expiry}${opening}${upcoming ? ' data-open-text="受付中"' : ''} data-ended-text="${escapeHtml(a.pr.endedLabel || '受付終了')}">${escapeHtml(a.pr.statusLabel)}</span>` : ''}
+          <span class="tag ${deadlineClass}"${expiry}${opening} data-ended-text="締切: ${escapeHtml(a.pr.deadline)}">締切: ${escapeHtml(a.pr.deadline)}</span>
           <span class="tag">助成額: ${escapeHtml(a.pr.amount)}</span>
           <span class="tag cash">💰 ${escapeHtml(a.pr.cashflow)}</span>
           ${a.pr.generic?'<span class="tag">自動判定</span>':''}

@@ -1,4 +1,4 @@
-// Keep the static fallback and update an already open page at the next deadline.
+// Keep the static fallback and update an already open page at the next opening or deadline.
 (() => {
   const pastList = document.querySelector('[data-past-list]');
   const openList = document.querySelector('[data-open-list]');
@@ -31,9 +31,22 @@
       const cutoff = Number(element.dataset.closesAt);
       if (cutoff > now) {
         next = Math.min(next, cutoff);
-      } else if (cutoff <= now && element.hasAttribute('data-ended-text')) {
-        if (element.textContent !== element.dataset.endedText) element.textContent = element.dataset.endedText;
-        element.classList.remove('dl');
+        if (element.hasAttribute('data-opens-at')) {
+          const opening = Number(element.dataset.opensAt);
+          if (opening > now) next = Math.min(next, opening);
+          else if (opening <= now) {
+            if (element.hasAttribute('data-open-text') && element.textContent !== element.dataset.openText) {
+              element.textContent = element.dataset.openText;
+            }
+            element.classList.replace('soon', 'dl');
+          }
+        }
+      } else if (cutoff <= now) {
+        if (element.hasAttribute('data-ended-text')) {
+          if (element.textContent !== element.dataset.endedText) element.textContent = element.dataset.endedText;
+          element.classList.remove('dl');
+        }
+        element.classList.remove('soon');
       }
     }
 
@@ -47,6 +60,14 @@
     }
 
     if (openList) {
+      for (const row of Array.from(pastList?.children || [])) {
+        if (!(Number(row.dataset.opensAt) <= now && Number(row.dataset.closesAt) > now)) continue;
+        const cutoff = Number(row.dataset.closesAt);
+        const previousRow = Array.from(openList.children).reverse().find((candidate) =>
+          candidate.dataset.closesAt && Number(candidate.dataset.closesAt) <= cutoff);
+        openList.insertBefore(row, previousRow ? previousRow.nextElementSibling : openList.firstElementChild);
+        moved--;
+      }
       const open = reconcile(openList, now, limit);
       const partial = reconcile(partialList, now);
       const counts = {open, partial, featured: Math.min(open, limit), past: pastAtBuild + moved};
