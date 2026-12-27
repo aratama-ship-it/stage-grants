@@ -242,12 +242,6 @@
       <input id="paidPerfs3yr" type="number" inputmode="numeric" placeholder="例: 2">
       <label for="yearsActive">継続的な活動年数</label>
       <input id="yearsActive" type="number" inputmode="numeric" placeholder="例: 4">
-      <div class="row">
-        <div>
-          <label for="wardPerfs">本拠地（区）での公開事業の主催回数（過去3年）</label>
-          <input id="wardPerfs" type="number" inputmode="numeric" placeholder="例: 1">
-        </div>
-      </div>
     </div>
 
     <div class="card">
@@ -260,16 +254,8 @@
         <option value="international">国際共同制作・海外公演</option>
         <option value="workshop_only">ワークショップのみ</option>
       </select>
-      <div class="row">
-        <div>
-          <label for="venuePref">事業・公演の実施地（都道府県）</label>
-          <select id="venuePref"><option value="">選んでください</option></select>
-        </div>
-        <div>
-          <label for="totalBudget">総事業費（円）</label>
-          <input id="totalBudget" type="number" inputmode="numeric" placeholder="例: 4500000">
-        </div>
-      </div>
+      <label for="venuePref">事業・公演の実施地（都道府県）</label>
+      <select id="venuePref"><option value="">選んでください</option></select>
       <p class="field-label" id="doubleFunding-label">同一事業で文化庁・文部科学省の補助金を受ける予定がある</p>
       <div class="seg" id="doubleFunding" role="group" aria-labelledby="doubleFunding-label">
         <button type="button" aria-pressed="false" data-v="no">いいえ</button>
@@ -364,10 +350,8 @@ function readProfile(){
     genres:state.genres,
     paidPerfs3yr:n('paidPerfs3yr'),
     yearsActive:n('yearsActive'),
-    wardPerfs:n('wardPerfs'),
     activityType:v('activityType'),
     venuePref:v('venuePref'),
-    totalBudget:n('totalBudget'),
     doubleFunding:state.doubleFunding
   };
 }
@@ -1486,8 +1470,8 @@ const programsReady = loadPrograms();
 const fieldLabels={
   applicantKind:'応募者の種別', legalForm:'法人格', foundedYear:'設立年', age:'年齢', worksCreated:'作品数',
   prefecture:'活動の本拠地（都道府県）', genres:'分野', paidPerfs3yr:'主催有料公演の回数',
-  yearsActive:'活動年数', wardPerfs:'区内での公開事業の主催回数', activityType:'活動の種類',
-  venuePref:'事業・公演の実施地（都道府県）', totalBudget:'総事業費', doubleFunding:'二重補助の予定',
+  yearsActive:'活動年数', activityType:'活動の種類',
+  venuePref:'事業・公演の実施地（都道府県）', doubleFunding:'二重補助の予定',
 };
 const fieldOwners={legalForm:'団体',foundedYear:'団体',age:'個人',worksCreated:'個人'};
 function assess(program,p){

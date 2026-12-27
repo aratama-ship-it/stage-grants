@@ -58,8 +58,8 @@ const { ALL_PROGRAMS, PROGRAMS, assess, genericRulesFor, readProfile, run, state
 const profile = (over = {}) => ({
   applicantKind: 'organization', legalForm: 'voluntary_association', foundedYear: 2021,
   age: 34, worksCreated: 5, prefecture: '東京都', city: '', genres: ['演劇'],
-  paidPerfs3yr: 2, yearsActive: 4, wardPerfs: 0, activityType: 'self_produced_performance',
-  venuePref: '東京都', totalBudget: 4500000, doubleFunding: 'no', ...over,
+  paidPerfs3yr: 2, yearsActive: 4, activityType: 'self_produced_performance',
+  venuePref: '東京都', doubleFunding: 'no', ...over,
 });
 
 let fail = 0;
