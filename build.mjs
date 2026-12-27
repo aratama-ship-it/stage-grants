@@ -223,7 +223,7 @@ h1{font-size:22px;margin:6px 0 6px}h2{font-size:17px;margin:26px 0 12px}
 .tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;display:block}
 .tile b{font-size:15px}.tile .c{color:var(--sub);font-size:12px}
 .stat{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0}
-.stat div{background:#fff;border-radius:10px;padding:10px 14px;box-shadow:var(--shadow)}
+.stat>div{background:#fff;border-radius:10px;padding:10px 14px;box-shadow:var(--shadow)}
 .stat .n{font-size:22px;font-weight:700}.stat .l{font-size:12px;color:var(--sub)}
 .gitem{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin:9px 0}
 .gitem:hover{border-color:var(--accent);text-decoration:none}

@@ -69,20 +69,28 @@
   .card h2{font-size:15px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
   .card h2 .n{background:var(--accent);color:#fff;width:22px;height:22px;border-radius:50%;
     display:grid;place-items:center;font-size:12px;flex:none}
-  label{display:block;font-size:12px;color:var(--sub);margin:12px 0 5px;font-weight:600}
+  label,.field-label{display:block;font-size:12px;color:var(--sub);margin:12px 0 5px;font-weight:600}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;
+  input,select{width:100%;min-height:44px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;
     font-size:15px;background:#fbfbfd;color:var(--ink);font-family:inherit}
-  input:focus,select:focus{outline:none;border-color:var(--accent);background:#fff}
+  select{-webkit-appearance:none;appearance:none;padding-right:29px;
+    background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);
+    background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}
+  input:focus,select:focus{outline:none;border-color:var(--accent);background-color:var(--card)}
+  select[aria-invalid="true"]{border-color:var(--ng)}
+  select[aria-invalid="true"]:focus{outline:2px solid var(--ng);outline-offset:2px}
   .seg{display:flex;gap:8px;flex-wrap:wrap}
-  .seg button{flex:1;min-width:80px;padding:10px;border:1px solid var(--line);background:#fbfbfd;
+  .seg button{flex:1;min-width:80px;min-height:44px;padding:10px;border:1px solid var(--line);background:#fbfbfd;
     border-radius:11px;font-size:14px;cursor:pointer;color:var(--ink);font-family:inherit}
   .seg button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
   .chips{display:flex;gap:8px;flex-wrap:wrap}
-  .chips button{padding:7px 13px;border:1px solid var(--line);background:#fbfbfd;border-radius:20px;
+  .chips button{min-height:44px;padding:7px 13px;border:1px solid var(--line);background:#fbfbfd;border-radius:20px;
     font-size:13px;cursor:pointer;color:var(--ink);font-family:inherit}
   .chips button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);font-weight:600}
   .hint{font-size:11px;color:var(--sub);margin-top:4px}
+  .field-error{color:var(--ng);margin-bottom:0}
+  .run-hint{margin:20px 0 6px}
+  .run-hint+.cta{margin-top:0}
   .cta{width:100%;padding:15px;background:var(--accent);color:#fff;border:none;border-radius:13px;
     font-size:16px;font-weight:700;cursor:pointer;margin-top:20px;font-family:inherit}
   .cta:active{transform:translateY(1px)}
@@ -172,30 +180,31 @@
   <!-- 入力 -->
   <div id="form">
     <div class="card">
-      <h2><span class="n">1</span>応募者の種別</h2>
-      <div class="seg" id="applicantKind">
-        <button data-v="organization" class="on">団体</button>
-        <button data-v="individual">個人</button>
+      <h2 id="applicantKind-label"><span class="n" aria-hidden="true">1</span>応募者の種別</h2>
+      <div class="seg" id="applicantKind" role="group" aria-labelledby="applicantKind-label">
+        <button type="button" aria-pressed="true" data-v="organization" class="on">団体</button>
+        <button type="button" aria-pressed="false" data-v="individual">個人</button>
       </div>
 
       <div id="orgFields">
-        <label>法人格</label>
+        <label for="legalForm">法人格</label>
         <select id="legalForm">
+          <option value="">選んでください</option>
           <option value="voluntary_association">任意団体</option>
           <option value="npo">NPO法人</option>
           <option value="general_incorporated">一般社団・財団法人</option>
           <option value="public_interest">公益社団・財団法人</option>
           <option value="stock_company">株式会社等</option>
         </select>
-        <label>設立年（西暦）</label>
-        <input id="foundedYear" type="number" inputmode="numeric" placeholder="例: 2021" value="2021">
+        <label for="foundedYear">設立年（西暦）</label>
+        <input id="foundedYear" type="number" inputmode="numeric" placeholder="例: 2021">
       </div>
 
       <div id="indFields" class="hidden">
-        <label>年齢（2026年3月31日時点）</label>
-        <input id="age" type="number" inputmode="numeric" placeholder="例: 34" value="34">
-        <label>これまでに劇作・演出・振付を担当した作品数</label>
-        <input id="worksCreated" type="number" inputmode="numeric" placeholder="例: 5" value="5">
+        <label for="age">年齢（2026年3月31日時点）</label>
+        <input id="age" type="number" inputmode="numeric" placeholder="例: 34">
+        <label for="worksCreated">これまでに劇作・演出・振付を担当した作品数</label>
+        <input id="worksCreated" type="number" inputmode="numeric" placeholder="例: 5">
       </div>
     </div>
 
@@ -203,47 +212,49 @@
       <h2><span class="n">2</span>拠点と分野</h2>
       <div class="row">
         <div>
-          <label>活動の本拠地（都道府県）</label>
-          <select id="prefecture"></select>
+          <label for="prefecture">活動の本拠地（都道府県・必須）</label>
+          <select id="prefecture" required aria-invalid="false" aria-describedby="prefecture-error"><option value="">選んでください</option></select>
+          <p id="prefecture-error" class="hint field-error" hidden></p>
         </div>
         <div>
-          <label>市区町村（区・市の助成用、分かれば入力）</label>
-          <input id="city" type="text" list="cityDatalist" placeholder="例: 杉並区、松山市">
+          <label for="city">市区町村（区・市の助成用、分かれば入力）</label>
+          <input id="city" type="text" list="cityDatalist" placeholder="例: 杉並区">
           <datalist id="cityDatalist"></datalist>
         </div>
       </div>
-      <label>分野（複数選択可）</label>
-      <div class="chips" id="genres">
-        <button data-v="演劇" class="on">演劇</button>
-        <button data-v="現代舞踊" class="on">現代舞踊</button>
-        <button data-v="サーカス">サーカス/フィジカル</button>
-        <button data-v="音楽">音楽</button>
-        <button data-v="美術">美術</button>
-        <button data-v="映像">映像</button>
-        <button data-v="文芸・伝統芸能">文芸・伝統芸能</button>
-        <button data-v="その他">その他</button>
+      <p class="field-label" id="genres-label">分野（複数選択可）</p>
+      <div class="chips" id="genres" role="group" aria-labelledby="genres-label">
+        <button type="button" aria-pressed="false" data-v="演劇">演劇</button>
+        <button type="button" aria-pressed="false" data-v="現代舞踊">現代舞踊</button>
+        <button type="button" aria-pressed="false" data-v="サーカス">サーカス/フィジカル</button>
+        <button type="button" aria-pressed="false" data-v="音楽">音楽</button>
+        <button type="button" aria-pressed="false" data-v="美術">美術</button>
+        <button type="button" aria-pressed="false" data-v="映像">映像</button>
+        <button type="button" aria-pressed="false" data-v="文芸・伝統芸能">文芸・伝統芸能</button>
+        <button type="button" aria-pressed="false" data-v="その他">その他</button>
       </div>
       <p class="hint">美術・映像・文芸・伝統芸能を選ぶと、それぞれの専用助成も判定対象に加わります。</p>
     </div>
 
     <div class="card">
       <h2><span class="n">3</span>実績</h2>
-      <label>過去3年（2022/11〜2025/11）の国内・主催・有料公演の回数</label>
-      <input id="paidPerfs3yr" type="number" inputmode="numeric" placeholder="例: 2" value="2">
-      <label>継続的な活動年数</label>
-      <input id="yearsActive" type="number" inputmode="numeric" placeholder="例: 4" value="4">
+      <label for="paidPerfs3yr">過去3年（2022/11〜2025/11）の国内・主催・有料公演の回数</label>
+      <input id="paidPerfs3yr" type="number" inputmode="numeric" placeholder="例: 2">
+      <label for="yearsActive">継続的な活動年数</label>
+      <input id="yearsActive" type="number" inputmode="numeric" placeholder="例: 4">
       <div class="row">
         <div>
-          <label>本拠地（区）での公開事業の主催回数（過去3年）</label>
-          <input id="wardPerfs" type="number" inputmode="numeric" value="0">
+          <label for="wardPerfs">本拠地（区）での公開事業の主催回数（過去3年）</label>
+          <input id="wardPerfs" type="number" inputmode="numeric" placeholder="例: 1">
         </div>
       </div>
     </div>
 
     <div class="card">
       <h2><span class="n">4</span>今回の企画</h2>
-      <label>活動の種類</label>
+      <label for="activityType">活動の種類</label>
       <select id="activityType">
+        <option value="">選んでください</option>
         <option value="self_produced_performance">自主企画の公演（有料・公開）</option>
         <option value="commissioned">依頼公演・買取公演</option>
         <option value="international">国際共同制作・海外公演</option>
@@ -251,21 +262,22 @@
       </select>
       <div class="row">
         <div>
-          <label>事業・公演の実施地（都道府県）</label>
-          <select id="venuePref"></select>
+          <label for="venuePref">事業・公演の実施地（都道府県）</label>
+          <select id="venuePref"><option value="">選んでください</option></select>
         </div>
         <div>
-          <label>総事業費（円）</label>
-          <input id="totalBudget" type="number" inputmode="numeric" value="4500000">
+          <label for="totalBudget">総事業費（円）</label>
+          <input id="totalBudget" type="number" inputmode="numeric" placeholder="例: 4500000">
         </div>
       </div>
-      <label>同一事業で文化庁・文部科学省の補助金を受ける予定がある</label>
-      <div class="seg" id="doubleFunding">
-        <button data-v="no" class="on">いいえ</button>
-        <button data-v="yes">はい</button>
+      <p class="field-label" id="doubleFunding-label">同一事業で文化庁・文部科学省の補助金を受ける予定がある</p>
+      <div class="seg" id="doubleFunding" role="group" aria-labelledby="doubleFunding-label">
+        <button type="button" aria-pressed="false" data-v="no">いいえ</button>
+        <button type="button" aria-pressed="false" data-v="yes">はい</button>
       </div>
     </div>
 
+    <p class="hint run-hint">都道府県のほかは、空欄のままでも判定できます。空欄の条件は「未入力」と出ます。</p>
     <button class="cta" id="run-check" type="button" onclick="run()" disabled>適格性を判定する</button>
     <p id="check-data-fallback" class="hint hidden" role="status"></p>
     <p class="disclaimer">これは検証用プロトタイプです。判定は募集要項の明示条件のみに基づく機械的なもので、採択可能性や適格性の認定を示すものではありません。最終判断は必ず各助成元の最新の募集要項でご確認ください。<br>🔒 入力内容はお使いのブラウザ内でのみ処理され、サーバーに送信・保存されることはありません。</p>
@@ -293,21 +305,27 @@
 /* ---------- 47都道府県 ---------- */
 const PREF_LIST = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
 (function(){
-  const opts=PREF_LIST.map(pr=>`<option${pr==='東京都'?' selected':''}>${pr}</option>`).join('');
-  document.getElementById('prefecture').innerHTML=opts;
-  document.getElementById('venuePref').innerHTML=opts;
+  const opts=PREF_LIST.map(pr=>`<option>${pr}</option>`).join('');
+  document.getElementById('prefecture').insertAdjacentHTML('beforeend',opts);
+  document.getElementById('venuePref').insertAdjacentHTML('beforeend',opts);
 })();
 
 /* ---------- プロフィール収集 ---------- */
-const state = { applicantKind:'organization', genres:['演劇','現代舞踊'], doubleFunding:'no' };
-function seg(id,key){document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.remove('on'));
-  b.classList.add('on'); state[key]=b.dataset.v;
-  if(id==='applicantKind') toggleKind();
-});}
+const state = { applicantKind:'organization', genres:[], doubleFunding:null };
+function seg(id,key){
+  const buttons=document.querySelectorAll('#'+id+' button');
+  buttons.forEach(b=>b.onclick=()=>{
+    buttons.forEach(x=>{
+      x.classList.toggle('on',x===b);
+      x.setAttribute('aria-pressed',String(x===b));
+    });
+    state[key]=b.dataset.v;
+    if(id==='applicantKind') toggleKind();
+  });
+}
 seg('applicantKind','applicantKind'); seg('doubleFunding','doubleFunding');
 document.querySelectorAll('#genres button').forEach(b=>b.onclick=()=>{
-  b.classList.toggle('on');
+  b.setAttribute('aria-pressed',String(b.classList.toggle('on')));
   state.genres=[...document.querySelectorAll('#genres button.on')].map(x=>x.dataset.v);
 });
 function toggleKind(){
@@ -315,15 +333,32 @@ function toggleKind(){
   document.getElementById('indFields').classList.toggle('hidden',!ind);
   document.getElementById('orgFields').classList.toggle('hidden',ind);
 }
+const prefectureField=document.getElementById('prefecture');
+function setPrefectureError(invalid){
+  const error=document.getElementById('prefecture-error');
+  error.hidden=!invalid;
+  error.textContent=invalid ? '都道府県を選んでください' : '';
+  prefectureField.setAttribute('aria-invalid',String(invalid));
+}
+prefectureField.addEventListener('change',()=>{
+  if(prefectureField.value) setPrefectureError(false);
+});
 function readProfile(){
-  const v=id=>document.getElementById(id).value;
-  const n=id=>parseInt(v(id)||'0',10);
+  const v=id=>document.getElementById(id).value||null;
+  const n=id=>{
+    const raw=v(id);
+    if(!raw) return null;
+    const value=Number(raw);
+    const integer=parseInt(raw,10);
+    return Number.isFinite(value) && value>=0 && Number.isFinite(integer) ? integer : null;
+  };
+  const individual=state.applicantKind==='individual';
   return {
     applicantKind:state.applicantKind,
-    legalForm:v('legalForm'),
-    foundedYear:n('foundedYear'),
-    age:n('age'),
-    worksCreated:n('worksCreated'),
+    legalForm:individual ? null : v('legalForm'),
+    foundedYear:individual ? null : n('foundedYear'),
+    age:individual ? n('age') : null,
+    worksCreated:individual ? n('worksCreated') : null,
     prefecture:v('prefecture'),
     city:v('city'),
     genres:state.genres,
@@ -542,7 +577,9 @@ const PROGRAMS = [
   cashflow:'後払い（前払いなし）',
   src:'https://www.city.suginami.tokyo.jp/s030/news/25128.html',
   rules:[
-    p=> (p.city==='杉並区') ? PASS('杉並区に住民登録／区内本部') : FAIL('杉並区に住民登録／区内本部','本拠地が杉並区でない'),
+    p=> (p.prefecture==='東京都' && p.city==='杉並区') ? PASS('杉並区に住民登録／区内本部')
+      : (!p.city && p.prefecture==='東京都') ? CHECK('杉並区に住民登録／区内本部','東京都内。杉並区かどうか要確認')
+      : FAIL('杉並区に住民登録／区内本部','本拠地が杉並区でない'),
     p=> isInd(p)
         ? ((p.age>0 && p.age<=39) ? PASS('満39歳以下（個人）') : CHECK('満39歳以下（個人）','育児・療養等の中断があれば44歳以下まで可。要確認'))
         : CHECK('団体要件（代表39歳以下等）','代表者年齢・構成員構成を要確認'),
@@ -559,7 +596,9 @@ const PROGRAMS = [
   cashflow:'後払い（前払いなし）',
   src:'https://www.city.suginami.tokyo.jp/s030/news/25128.html',
   rules:[
-    p=> (p.city==='杉並区') ? PASS('杉並区に住民登録／区内本部') : FAIL('杉並区に住民登録／区内本部','本拠地が杉並区でない'),
+    p=> (p.prefecture==='東京都' && p.city==='杉並区') ? PASS('杉並区に住民登録／区内本部')
+      : (!p.city && p.prefecture==='東京都') ? CHECK('杉並区に住民登録／区内本部','東京都内。杉並区かどうか要確認')
+      : FAIL('杉並区に住民登録／区内本部','本拠地が杉並区でない'),
     p=> CHECK('直近3年に区内で公開事業2件以上を主催','区内での主催実績（2事業以上）を要確認'),
     p=> (p.venuePref==='東京都') ? PASS('区内で一般公開する事業') : CHECK('区内で一般公開する事業','杉並区内での開催か要確認'),
   ],
@@ -575,7 +614,9 @@ const PROGRAMS = [
   cashflow:'後払い（前払いなし）',
   src:'https://www.kissport.or.jp/geijyutsu/',
   rules:[
-    p=> (p.city==='港区') ? PASS('港区内に活動拠点がある') : FAIL('港区内に活動拠点がある','本拠地が港区でない'),
+    p=> (p.prefecture==='東京都' && p.city==='港区') ? PASS('港区内に活動拠点がある')
+      : (!p.city && p.prefecture==='東京都') ? CHECK('港区内に活動拠点がある','東京都内。港区かどうか要確認')
+      : FAIL('港区内に活動拠点がある','本拠地が港区でない'),
     p=> isOrg(p) ? PASS('団体である（実行委・任意団体可）') : FAIL('団体である','個人は対象外（非営利団体のみ）'),
     p=> CHECK('非営利団体＋財団が育成を要と判断','非営利であること、専門家ヒアリング・事業評価が前提。通算6回まで（50万超区分は3回まで）'),
   ]
@@ -893,7 +934,7 @@ const PROGRAMS = [
   cashflow:'採択決定後に交付（対象事業は翌年度実施）',
   src:'https://www.asahizaidan.or.jp/grant/grant01.html',
   rules:[
-    p=> (p.legalForm==='stock_company') ? FAIL('非営利であること','企業・営利団体は対象外') : PASS('個人・非営利/任意団体が応募可'),
+    p=> (isOrg(p) && p.legalForm==='stock_company') ? FAIL('非営利であること','企業・営利団体は対象外') : PASS('個人・非営利/任意団体が応募可'),
     p=> CHECK('バレエ・音楽・伝統芸能等が対象','対象はバレエ・オペラ・邦楽・能・文楽等。現代の演劇・現代舞踊が対象か要確認'),
     p=> CHECK('プロ（を目指す）芸術家が出演する事業','自己負担金のない事業・賞金付きコンクール等は対象外'),
   ]
@@ -1442,13 +1483,42 @@ async function loadPrograms() {
 const programsReady = loadPrograms();
 
 /* ---------- 判定 ---------- */
+const fieldLabels={
+  applicantKind:'応募者の種別', legalForm:'法人格', foundedYear:'設立年', age:'年齢', worksCreated:'作品数',
+  prefecture:'活動の本拠地（都道府県）', genres:'分野', paidPerfs3yr:'主催有料公演の回数',
+  yearsActive:'活動年数', wardPerfs:'区内での公開事業の主催回数', activityType:'活動の種類',
+  venuePref:'事業・公演の実施地（都道府県）', totalBudget:'総事業費', doubleFunding:'二重補助の予定',
+};
+const fieldOwners={legalForm:'団体',foundedYear:'団体',age:'個人',worksCreated:'個人'};
 function assess(program,p){
-  const results = program.rules.map(fn=>fn(p));
+  const missingFields=new Set();
+  const emptyReads=new Set();
+  const applicant=p.applicantKind==='individual' ? '個人' : '団体';
+  const tracked=new Proxy(p,{
+    get(target,key){
+      const value=target[key];
+      if(key!=='city' && (value===null || (key==='genres' && value.length===0))) emptyReads.add(key);
+      return key==='genres' && value===null ? [] : value;
+    }
+  });
+  const results=program.rules.map(rule=>{
+    emptyReads.clear();
+    const result=rule(tracked);
+    if(!emptyReads.size) return result;
+    const reasons=[...emptyReads].map(key=>{
+      const owner=fieldOwners[key];
+      const label=fieldLabels[key];
+      if(owner && owner!==applicant) return `${owner}の${label}が条件です。公式の要項で確かめてください`;
+      missingFields.add(key);
+      return `「${label}」が未入力です。入力すると判定できます`;
+    });
+    return CHECK(result.txt,reasons.join('。'));
+  });
   let verdict;
   if(results.some(r=>r.result==='fail')) verdict='ineligible';
   else if(results.some(r=>r.result==='needs_check')) verdict='needs_check';
   else verdict='eligible';
-  return {results,verdict};
+  return {results,verdict,missingFields:[...missingFields]};
 }
 const V = {
   eligible:{cls:'ok',label:'該当可能性あり',pill:'ok'},
@@ -1463,7 +1533,15 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, symbol => ({
 
 function run(){
   const p=readProfile();
+  if(!p.prefecture){
+    setPrefectureError(true);
+    prefectureField.focus({preventScroll:true});
+    prefectureField.scrollIntoView({block:'center'});
+    return;
+  }
   const assessed=ALL_PROGRAMS.map(pr=>({pr,...assess(pr,p)}));
+  const missingFields=new Set(assessed.flatMap(a=>a.missingFields));
+  const missingLabels=Object.keys(fieldLabels).filter(key=>missingFields.has(key)).map(key=>fieldLabels[key]);
   const order={eligible:0,needs_check:1,ineligible:2};
   assessed.sort((a,b)=>order[a.verdict]-order[b.verdict]);
   const c={eligible:0,needs_check:0,ineligible:0};
@@ -1517,6 +1595,7 @@ function run(){
       <span class="pill chk">要確認 ${c.needs_check}</span>
       <span class="pill ng">明示条件に不一致 ${c.ineligible}</span>
     </div>
+    ${missingLabels.length ? `<p class="hint">未入力: ${missingLabels.join('、')}。入力すると「要確認」が減ります。</p>` : ''}
     <p class="hint">判定は募集要項の明示条件のみに基づく参考情報で、採択や適格性を保証するものではありません。最終判断は必ず各助成元の最新の募集要項でご確認ください。入力内容はブラウザ内でのみ処理され、送信されません。</p>`;
 
   const visible=assessed.filter(a=>a.verdict!=='ineligible');

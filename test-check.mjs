@@ -10,14 +10,22 @@ const source = JSON.parse(readFileSync(join(ROOT, 'data/programs.data.json'), 'u
 
 // メインスクリプト（tracking系を除く）を抽出
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).filter((s) => !s.includes('__SITE_TRACKING'));
-const code = scripts.join('\n') + '\nglobalThis.__test = { get ALL_PROGRAMS() { return ALL_PROGRAMS; }, PROGRAMS, programsReady, assess, genericRulesFor };';
+const code = scripts.join('\n') + '\nglobalThis.__test = { get ALL_PROGRAMS() { return ALL_PROGRAMS; }, PROGRAMS, programsReady, assess, genericRulesFor, readProfile, run, state };';
 
 // 最小限のDOMスタブ
-const el = () => ({
-  innerHTML: '', textContent: '', value: '', disabled: true, classList: { toggle() {}, add() {}, remove() {} }, dataset: {}, onclick: null,
-  replaceChildren(...options) { this.options = options; },
-  addEventListener() {}, setAttribute() {}, getAttribute() { return 'false'; }, focus() {},
-});
+const el = () => {
+  const attributes = new Map();
+  return {
+    innerHTML: '', textContent: '', value: '', disabled: true, classList: { toggle() {}, add() {}, remove() {} }, dataset: {}, onclick: null,
+    listeners: new Map(),
+    insertAdjacentHTML(position, html) { this.innerHTML += html; },
+    replaceChildren(...options) { this.options = options; },
+    addEventListener(type, listener) { this.listeners.set(type, listener); },
+    setAttribute(name, value) { attributes.set(name, value); },
+    getAttribute(name) { return attributes.get(name) ?? null; },
+    focus() { this.focused = true; }, scrollIntoView() {},
+  };
+};
 async function startChecker(fetch) {
   const elements = new Map();
   const getElementById = id => {
@@ -26,19 +34,20 @@ async function startChecker(fetch) {
   };
   const sandbox = {
     document: { getElementById, querySelectorAll: () => [], querySelector: () => el(), addEventListener() {} },
-    window: { scrollTo() {}, addEventListener() {}, innerWidth: 1024 },
+    window: { scrollTo() {}, addEventListener() {}, dispatchEvent() {}, innerWidth: 1024 },
     fetch,
-    AbortController, setTimeout, clearTimeout,
+    AbortController, Event, setTimeout, clearTimeout,
     Option: function Option(label, value) { this.text = label; this.value = value; },
     console: { warn() {} },
   };
   vm.runInNewContext(code, sandbox);
   await sandbox.__test.programsReady;
+  sandbox.__test.getElementById = getElementById;
   return sandbox.__test;
 }
 
 const deliveredById = new Map();
-const { ALL_PROGRAMS, PROGRAMS, assess, genericRulesFor } = await startChecker(async url => ({
+const { ALL_PROGRAMS, PROGRAMS, assess, genericRulesFor, readProfile, run, state, getElementById } = await startChecker(async url => ({
   ok: true,
   json() {
     const records = JSON.parse(readFileSync(join(site, url), 'utf8'));
@@ -120,6 +129,94 @@ t('都外→ACT-Iは不一致', assess(act, profile({ prefecture: '大阪府' })
 const pola = ALL_PROGRAMS.find((p) => p.id === 'pola_zaigai');
 t('39歳個人・美術→ポーラ在外研修は不一致でない', assess(pola, profile({ applicantKind: 'individual', age: 39, genres: ['美術'] })).verdict !== 'ineligible');
 t('45歳個人・美術→ポーラ在外研修は年齢で不一致', assess(pola, profile({ applicantKind: 'individual', age: 45, genres: ['美術'] })).verdict === 'ineligible');
+
+console.log('7. 空欄と入力済みの値を区別する');
+const prefecture = getElementById('prefecture');
+const prefectureError = getElementById('prefecture-error');
+const results = getElementById('results');
+run();
+t('都道府県が空なら結果を出さず、エラー表示とフォーカス移動を行う',
+  !results.innerHTML && prefecture.focused && prefecture.getAttribute('aria-invalid') === 'true' &&
+  !prefectureError.hidden && prefectureError.textContent === '都道府県を選んでください');
+prefecture.value = '東京都';
+prefecture.listeners.get('change')();
+t('都道府県を選んだらエラーが消える',
+  prefecture.getAttribute('aria-invalid') === 'false' && prefectureError.hidden && !prefectureError.textContent);
+
+const blank = readProfile();
+t('都道府県以外が空なら、団体・都道府県を除いて値を補わない',
+  blank.applicantKind === 'organization' && blank.prefecture === '東京都' && blank.genres.length === 0 &&
+  Object.entries(blank).every(([key, value]) => ['applicantKind', 'prefecture', 'genres'].includes(key) || value === null));
+const blankAssessments = ALL_PROGRAMS.map(p => assess(p, blank));
+t('都道府県だけでは全制度で該当可能性ありが0件',
+  blankAssessments.every(a => a.verdict !== 'eligible'));
+t('未入力の欄を読んだルールは全制度で要確認になり、その欄の理由が出る',
+  ALL_PROGRAMS.every((program, index) => program.rules.every((rule, ruleIndex) => {
+    let readBlank = false;
+    const tracked = new Proxy(blank, { get(p, key) {
+      if (key !== 'city' && (p[key] === null || key === 'genres')) readBlank = true;
+      return p[key];
+    } });
+    const original = rule(tracked);
+    const actual = blankAssessments[index].results[ruleIndex];
+    return readBlank ? actual.result === 'needs_check' && /入力すると判定できます|公式の要項で/.test(actual.why)
+      : actual.result === original.result;
+  })));
+
+run();
+const missingSummary = results.innerHTML.match(/<p class="hint">未入力: ([^<]+)<\/p>/)?.[1] ?? '';
+t('件数の直後には読まれた未入力欄だけを案内する',
+  results.innerHTML.includes('該当可能性あり 0') && /設立年.*活動年数/.test(missingSummary) &&
+  !/年齢|作品数|総事業費|区内での公開事業|市区町村/.test(missingSummary));
+
+const missingAge = assess(pola, profile({ applicantKind: 'individual', age: null, genres: ['美術'] }));
+t('個人の年齢だけが空なら年齢条件と制度は要確認',
+  missingAge.verdict === 'needs_check' && missingAge.results.some(r => r.result === 'needs_check' &&
+    r.why === '「年齢」が未入力です。入力すると判定できます') && missingAge.missingFields.join() === 'age');
+t('分野だけが空なら個別ルールと汎用ルールの分野条件は要確認',
+  [act, generic5].every(program => assess(program, profile({ genres: [] })).results.some(r =>
+    r.result === 'needs_check' && r.why === '「分野」が未入力です。入力すると判定できます')));
+
+getElementById('age').value = '39';
+getElementById('worksCreated').value = '5';
+const org = readProfile();
+const hiddenAge = assess(pola, { ...org, genres: ['美術'] });
+t('団体では隠れた年齢と作品数を使わず、年齢条件は公式要項を案内する',
+  org.age === null && org.worksCreated === null && !hiddenAge.missingFields.includes('age') &&
+  hiddenAge.results.some(r => r.result === 'needs_check' && r.why === '個人の年齢が条件です。公式の要項で確かめてください'));
+getElementById('legalForm').value = 'stock_company';
+getElementById('foundedYear').value = '2021';
+state.applicantKind = 'individual';
+const ind = readProfile();
+t('個人では隠れた法人格と設立年を使わず、朝日新聞文化財団の非営利条件を通す',
+  ind.legalForm === null && ind.foundedYear === null &&
+  assess(byId.get('asahi'), ind).results[0].result === 'pass');
+state.applicantKind = 'organization';
+
+const perf = getElementById('paidPerfs3yr');
+perf.value = '0';
+const zero = assess(byId.get('kikin_engeki'), { ...profile(), paidPerfs3yr: readProfile().paidPerfs3yr });
+t('0回と入力したら公演実績は不一致', zero.verdict === 'ineligible' &&
+  zero.results.some(r => r.result === 'fail' && r.why === '実績が0回'));
+t('負の数と数字以外は未入力', ['-1', '2回'].every(value => {
+  perf.value = value;
+  return readProfile().paidPerfs3yr === null;
+}));
+
+const wards = [
+  ['suginami_wakate', '杉並区'],
+  ['suginami_bunka', '杉並区'],
+  ['minato_support', '港区'],
+];
+for (const [id, ward] of wards) {
+  const regionRule = values => assess(byId.get(id), profile(values)).results[0];
+  const blankCity = regionRule({ city: null });
+  t(`${id} の拠点条件は該当区で通過、都内で市区町村が空なら要確認、それ以外は不一致`,
+    regionRule({ city: ward }).result === 'pass' &&
+    blankCity.result === 'needs_check' && blankCity.why === `東京都内。${ward}かどうか要確認` &&
+    regionRule({ city: '新宿区' }).result === 'fail' &&
+    regionRule({ prefecture: '神奈川県', city: null }).result === 'fail');
+}
 
 if (fail) { console.error(`\nNG: ${fail}件失敗`); process.exit(1); }
 console.log('\nOK: 全テスト通過');
