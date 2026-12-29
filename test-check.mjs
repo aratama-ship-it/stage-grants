@@ -191,6 +191,29 @@ const ind = readProfile();
 t('個人では隠れた法人格と設立年を使わず、朝日新聞文化財団の非営利条件を通す',
   ind.legalForm === null && ind.foundedYear === null &&
   assess(byId.get('asahi'), ind).results[0].result === 'pass');
+
+const career = byId.get('cln_career');
+for (const [input, expected] of [
+  ['', 'needs_check'], ['0', 'fail'], ['16', 'fail'], ['17', 'needs_check'],
+  ['18', 'pass'], ['38', 'pass'], ['39', 'needs_check'], ['40', 'fail'],
+  ['-1', 'needs_check'], ['18.5', 'needs_check'], ['4e1', 'fail'],
+]) {
+  getElementById('age').value = input;
+  const { age, invalidAge } = readProfile();
+  const actual = assess(career, profile({ applicantKind: 'individual', city: '名古屋市', age, invalidAge }));
+  const rule = actual.results.find(r => r.txt.includes('18〜39歳'));
+  t('名古屋のキャリアアップ支援は3月末の年齢から5月28日時点を判定 ' + (input || '未入力'),
+    rule?.result === expected && rule.txt.includes('2026年5月28日') &&
+    actual.missingFields.includes('age') === (input === '') &&
+    (!['-1', '18.5'].includes(input) || rule.why.includes('0以上の整数')) &&
+    (expected === 'fail') === (actual.verdict === 'ineligible') &&
+    (age !== 0 || rule.why.includes('18歳未満')) &&
+    (age !== 17 || rule.why.includes('18歳')) && (age !== 39 || rule.why.includes('40歳')));
+}
+getElementById('age').value = '39';
+t('名古屋の団体は個人の年齢を使わず、構成員と代表者の両条件を確認する',
+  assess(career, profile({ city: '名古屋市', age: 16 })).results.some(r =>
+    r.result === 'needs_check' && /構成員全員.*39歳以下.*代表.*18歳以上/.test(r.why)));
 state.applicantKind = 'organization';
 
 const perf = getElementById('paidPerfs3yr');

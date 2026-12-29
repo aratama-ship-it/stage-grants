@@ -335,15 +335,20 @@ function readProfile(){
     const raw=v(id);
     if(!raw) return null;
     const value=Number(raw);
+    if(id==='age') return Number.isSafeInteger(value) && value>=0 ? value : null;
     const integer=parseInt(raw,10);
     return Number.isFinite(value) && value>=0 && Number.isFinite(integer) ? integer : null;
   };
   const individual=state.applicantKind==='individual';
+  const age=individual ? n('age') : null;
+  const invalidAge=individual && age===null &&
+    (v('age')!==null || document.getElementById('age').validity?.badInput===true);
   return {
     applicantKind:state.applicantKind,
     legalForm:individual ? null : v('legalForm'),
     foundedYear:individual ? null : n('foundedYear'),
-    age:individual ? n('age') : null,
+    age,
+    ...(invalidAge ? {invalidAge:true} : {}),
     worksCreated:individual ? n('worksCreated') : null,
     prefecture:v('prefecture'),
     city:v('city'),
@@ -1096,7 +1101,18 @@ const PROGRAMS = [
   src:'https://creative-link-nagoya.jp/grant/',
   rules:[
     p=> (p.city==='名古屋市') ? PASS('名古屋市内在住/在勤/活動拠点') : ((p.prefecture==='愛知県') ? CHECK('名古屋市内在住/在勤/活動拠点','愛知県内。名古屋市の居住/活動要件を要確認') : FAIL('名古屋市内在住/在勤/活動拠点','名古屋市の要件を満たさない')),
-    p=> isInd(p) ? ((p.age>0&&p.age<=39)?PASS('18〜39歳'):FAIL('18〜39歳','39歳超（'+p.age+'歳）')) : CHECK('構成員全員39歳以下','団体は構成員全員が39歳以下・代表18歳以上か要確認'),
+    p=>{
+      // 入力は3月31日時点。5月28日までの誕生日で対象が変わる場合は断定しない。
+      if(!isInd(p)) return CHECK('2026年5月28日時点の構成員の年齢','構成員全員が39歳以下で、代表者が18歳以上か確認してください');
+      const condition='2026年5月28日時点で18〜39歳';
+      const age=p.age;
+      if(!Number.isSafeInteger(age) || age<0) return CHECK(condition,'年齢を整数で入力してください');
+      if(age<17) return FAIL(condition,'5月28日時点で18歳未満です');
+      if(age===17) return CHECK(condition,'5月28日までに18歳になっていれば年齢条件を満たします');
+      if(age===39) return CHECK(condition,'40歳の誕生日が5月29日以降なら年齢条件を満たします');
+      if(age>39) return FAIL(condition,'5月28日時点で40歳以上です');
+      return PASS(condition);
+    },
     p=> CHECK('ポートフォリオ制作費が対象（公演制作費は不可）','記録集・作品集・映像・音源・WEB等の制作費限定。自主公演の制作費には使えない'),
   ]
  },
@@ -1493,6 +1509,7 @@ function assess(program,p){
       const owner=fieldOwners[key];
       const label=fieldLabels[key];
       if(owner && owner!==applicant) return `${owner}の${label}が条件です。公式の要項で確かめてください`;
+      if(key==='age' && p.invalidAge) return '年齢は0以上の整数で入力してください';
       missingFields.add(key);
       return `「${label}」が未入力です。入力すると判定できます`;
     });

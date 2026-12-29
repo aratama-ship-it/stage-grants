@@ -6,6 +6,81 @@ import { applicationPeriodOf, deadlineWindowOf, expiredDeadlineTimeOf } from '..
 
 const REFERENCE_DATE = '2026-10-01';
 
+test('募集期間の末尾に年がなければ直前の開始日に基づき、再生成しても動かさない', () => {
+  const spring = { deadline: '次回募集2027年4月1日〜5月31日必着', verified: '2026-03-15' };
+  assert.equal(expiredDeadlineTimeOf(spring, '2027-05-31'), null);
+  assert.equal(expiredDeadlineTimeOf(spring, '2027-06-01'), Date.UTC(2027, 4, 31));
+  for (const deadline of ['2026年12月15日〜1月12日必着', '令和8年12月15日 ～ 1月12日必着',
+    '2026/12/15~1/12必着', '2026年12月15日（火）から1月12日必着']) {
+    assert.equal(deadlineWindowOf({ deadline }, '2026-12-20').deadlineDay, Date.UTC(2027, 0, 12));
+    assert.equal(expiredDeadlineTimeOf({ deadline }, '2028-01-01'), Date.UTC(2027, 0, 12));
+  }
+  const unrelated = { deadline: '公演2028年4月1日、締切5月31日', verified: '2026-03-15' };
+  assert.equal(deadlineWindowOf(unrelated, '2026-11-01').deadlineDay, Date.UTC(2026, 4, 31));
+  assert.equal(deadlineWindowOf({ deadline: '2027年3月1日～12月26日利用分' }, REFERENCE_DATE), null);
+});
+
+test('年のない冬の募集は確認月が1月でも翌年へ繰り延べない', () => {
+  for (const verified of ['2026-12-20', '2027-01-05']) {
+    const item = { deadline: '12月15日〜1月12日必着', verified };
+    assert.equal(expiredDeadlineTimeOf(item, '2027-01-12'), null);
+    assert.equal(expiredDeadlineTimeOf(item, '2027-01-13'), Date.UTC(2027, 0, 12));
+  }
+});
+
+test('開始の曜日や時刻があっても年を引き継ぐ', () => {
+  for (const time of ['（火曜日）', ' 10時', '（火）10:00', '10時30分']) {
+    const item = { deadline: '2026年12月15日' + time + '〜1月12日必着' };
+    assert.equal(expiredDeadlineTimeOf(item, '2026-12-21'), null);
+    assert.equal(expiredDeadlineTimeOf(item, '2028-01-05'), Date.UTC(2027, 0, 12));
+  }
+});
+
+test('開催や公演の期間は、最終日も応募締切にしない', () => {
+  for (const event of ['開催期間2026年8月11日～2026年8月31日', '公演2026年8月11日〜8月31日', '展示2026/08/11~08/31']) {
+    assert.equal(deadlineWindowOf({ deadline: event }, REFERENCE_DATE), null);
+    const item = { deadline: '応募締切2026年6月1日。' + event };
+    assert.equal(expiredDeadlineTimeOf(item, '2026-06-02'), Date.UTC(2026, 5, 1));
+  }
+});
+
+test('期間の直前が募集・応募なら締切を使い、公演予定なら使わない', () => {
+  const range = '2026年4月1日～6月30日';
+  for (const context of ['公演の応募期間は', '公演助成の募集期間', '展示の応募受付', '公演の申請期間']) {
+    const item = { deadline: context + range + '必着' };
+    assert.equal(expiredDeadlineTimeOf(item, '2026-06-30'), null);
+    assert.equal(expiredDeadlineTimeOf(item, '2026-07-01'), Date.UTC(2026, 5, 30));
+  }
+  for (const context of ['公演期間（予定）', '申込対象の開催期間', '募集対象の公演期間(予定)']) {
+    assert.equal(deadlineWindowOf({ deadline: context + range }, REFERENCE_DATE), null);
+  }
+});
+
+test('存在しない日を翌月へ繰り越して終了扱いにしない', () => {
+  for (const deadline of ['締切2027年2月29日', '締切2026/04/31', '2027年1月5日〜2月29日必着']) {
+    assert.equal(deadlineWindowOf({ deadline }, REFERENCE_DATE), null);
+  }
+  assert.equal(expiredDeadlineTimeOf({ deadline: '締切2028年2月29日' }, '2028-03-01'), Date.UTC(2028, 1, 29));
+  for (const item of [{ applicationDeadlines: ['2027-02-29'] }, { applicationClosesAt: '2027-02-29T12:00Z' }]) {
+    assert.throws(() => deadlineWindowOf(item, REFERENCE_DATE), /calendar date/);
+  }
+});
+
+test('締切の瞬間が同じなら、時差表記によらず募集地の最終日と比較する', () => {
+  const item = { applicationDeadlines: ['2026-11-30', '2026-12-01'] };
+  const utc = { ...item, applicationClosesAt: '2026-11-30T23:00Z' };
+  const jst = { ...item, applicationClosesAt: '2026-12-01T08:00+09:00' };
+  assert.deepEqual(deadlineWindowOf(utc, REFERENCE_DATE), deadlineWindowOf(jst, REFERENCE_DATE));
+  assert.equal(deadlineWindowOf(utc, REFERENCE_DATE).deadlineDay, Date.UTC(2026, 11, 1));
+  const ny = { ...jst, applicationTimeZone: 'America/New_York' };
+  assert.throws(() => deadlineWindowOf(ny, REFERENCE_DATE), /precedes/);
+  const closes = '2027-07-01T03:59Z';
+  const listing = { applicationTimeZone: 'America/New_York', applicationPeriods: [{ opens: '2027-06-30', closes }] };
+  const period = applicationPeriodOf(listing, Date.parse(closes));
+  assert.equal(period.deadlineDay, Date.UTC(2027, 5, 30));
+  assert.equal(period.state, 'closed');
+});
+
 test('公式の申込期限を優先し、最後の期限の翌日に終了する', () => {
   const item = { deadline: '対象公演は2027年3月25日まで', applicationDeadlines: ['2026-11-26', '2027-01-14'] };
   assert.equal(expiredDeadlineTimeOf(item, '2027-01-14'), null);
