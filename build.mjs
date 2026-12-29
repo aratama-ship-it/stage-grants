@@ -188,6 +188,17 @@ html{scrollbar-gutter:stable}
 body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;font-size:15px;
 font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.skip-link{position:fixed;z-index:11;top:10px;left:14px;transform:translateY(-200%);padding:6px 10px;border-radius:8px;background:var(--card);color:var(--accent);font-size:13.5px;text-decoration:none}
+.skip-link:focus{transform:none;outline:3px solid var(--accent);outline-offset:2px}
+#main-content{scroll-margin-top:65px}
+@media(min-width:360px) and (max-width:900px){
+  .skip-link{left:auto;right:calc(12px + 44px + 8px)}
+  .skip-link:focus+.nav .site-version{visibility:hidden}
+}
+@media(max-width:359px), (min-width:901px) and (max-width:1120px){
+  .skip-link:focus+.nav .brand{opacity:0;pointer-events:none}
+}
+@media(max-width:359px){#main-content{scroll-margin-top:111px}}
 .nav{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
 .nav-in{max-width:900px;margin:0 auto;display:flex;gap:4px;align-items:center;padding:10px 14px}
 .brand{font-weight:800;font-size:17px;margin-right:10px;color:var(--ink);flex:0 0 auto;letter-spacing:.015em}
@@ -310,6 +321,7 @@ ${extraCss}
 <script src="${rel}assets/tracking.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content" tabindex="0">本文へ移動</a>
 <div class="nav"><div class="nav-in"><span class="brand">${SITE_NAME}</span><span class="site-version" aria-hidden="true">${SITE_VERSION}</span><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="メニューを開く"><span class="bar"></span><span class="bar"></span><span class="bar"></span></button><div class="nav-links" id="site-menu">${nav}</div></div></div>
 <script>
 (()=>{const button=document.querySelector('.menu-toggle');const menu=document.getElementById('site-menu');if(!button||!menu)return;const close=(focus=false)=>{button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','メニューを開く');menu.classList.remove('is-open');if(focus)button.focus()};button.addEventListener('click',()=>{const open=button.getAttribute('aria-expanded')==='true';if(open){close()}else{button.setAttribute('aria-expanded','true');button.setAttribute('aria-label','メニューを閉じる');menu.classList.add('is-open')}});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&button.getAttribute('aria-expanded')==='true')close(true)});window.addEventListener('resize',()=>{if(window.innerWidth>900)close()})})();
@@ -324,8 +336,8 @@ document.addEventListener('click',(event)=>{const button=event.target.closest('[
 window.addEventListener('storage',(event)=>{if(event.key===key)sync()});window.addEventListener('monosashi:saved',sync);window.MonosashiSaved={get:read,set:write,toggle,sync};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync);else sync()})();
 </script>
-<main>
-<aside class="site-notice" aria-label="掲載情報について"><span class="site-notice__label">BETA</span><span>掲載情報は一次情報をもとに収集・整理した参考情報です（<a href="${rel}about.html">詳細</a>）。訂正・ご要望は<a href="${FORM_URL}" target="_blank" rel="noopener">フォーム</a>へ。</span></aside>
+<main id="main-content" tabindex="-1">
+<aside class="site-notice" aria-label="掲載情報について"><span class="site-notice__label">BETA</span><span>掲載情報は一次情報をもとに収集・整理した参考情報です（<a href="${rel}about.html" tabindex="0">詳細</a>）。訂正・ご要望は<a href="${FORM_URL}" target="_blank" rel="noopener">フォーム</a>へ。</span></aside>
 ${body}
 </main>
 <footer><nav class="series" aria-label="ものさしシリーズ">
@@ -674,7 +686,7 @@ ${panel}
 <div class="kv"><div class="k">主な応募条件</div><ul class="cond">${p.conditions.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>
 ${p.note ? `<p class="note">ℹ️ ${esc(p.note)}</p>` : ''}
 ${p.funderQ ? `<div class="qbox"><b>助成元への確認事項</b><br>${esc(p.funderQ)}</div>` : ''}
-<div class="src">📄 出典: <a href="${esc(p.src)}" target="_blank" rel="noopener">${esc(p.funder)} 公式ページ</a></div>
+<div class="src">📄 出典: <a href="${esc(p.src)}" target="_blank" rel="noopener">${esc(p.srcLabel || p.funder + ' 公式ページ')}</a></div>
 ${(p.relatedSources || []).map((source) => `<p class="note"><a href="${esc(source.url)}" target="_blank" rel="noopener">${esc(source.label)}</a></p>`).join('')}
 ${p.verified ? `<p class="verified fresh">✓ 最終確認：${esc(p.verified)}（${esc(p.verificationSource || '主催者公式ページ')}）</p>` : ''}
 <p class="verified">掲載情報は更新のタイミングにより、最新の募集状況と異なる場合があります。応募前に必ず公式の最新要項をご確認ください。</p>
@@ -810,6 +822,7 @@ if (OUTPUT_ROOT !== ROOT) {
     payment: p.payment,
     cashflow: p.cashflow,
     src: p.src,
+    srcLabel: p.srcLabel,
     note: p.note,
     funderQ: p.funderQ,
     verified: p.verified,

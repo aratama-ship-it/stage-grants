@@ -31,6 +31,17 @@
   body{margin:0;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
     line-height:1.6;font-size:15px;padding-bottom:60px}
+  .skip-link{position:fixed;z-index:11;top:10px;left:14px;transform:translateY(-200%);padding:6px 10px;border-radius:8px;background:var(--card);color:var(--accent);font-size:13.5px;text-decoration:none}
+  .skip-link:focus{transform:none;outline:3px solid var(--accent);outline-offset:2px}
+  #main-content{scroll-margin-top:65px}
+  @media(min-width:360px) and (max-width:900px){
+    .skip-link{left:auto;right:calc(12px + 44px + 8px)}
+    .skip-link:focus+.nav .site-version{visibility:hidden}
+  }
+  @media(max-width:359px), (min-width:901px) and (max-width:1120px){
+    .skip-link:focus+.nav .brand{opacity:0;pointer-events:none}
+  }
+  @media(max-width:359px){#main-content{scroll-margin-top:111px}}
   .nav{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
   .nav-in{max-width:900px;margin:0 auto;display:flex;gap:4px;align-items:center;padding:10px 14px}
   .brand{font-weight:800;font-size:17px;margin-right:10px;color:var(--ink);flex:0 0 auto;letter-spacing:.015em}
@@ -161,6 +172,7 @@
 <script src="assets/deadline-display.js?v=3" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content" tabindex="0">本文へ移動</a>
 <div class="nav"><div class="nav-in"><span class="brand">助成ものさし</span><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="メニューを開く"><span class="bar"></span><span class="bar"></span><span class="bar"></span></button><div class="nav-links" id="site-menu"><a href="./">ホーム</a><a href="grants.html">助成金を探す</a><a href="calendar.html">締切カレンダー</a><a href="check.html" class="on">適格性チェック</a><a href="saved.html">あとで見る <span class="saved-count" aria-label="保存件数">0</span></a><a href="about.html">このサイトについて</a></div></div></div>
 <script>
 (()=>{const button=document.querySelector('.menu-toggle');const menu=document.getElementById('site-menu');if(!button||!menu)return;const close=(focus=false)=>{button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','メニューを開く');menu.classList.remove('is-open');if(focus)button.focus()};button.addEventListener('click',()=>{const open=button.getAttribute('aria-expanded')==='true';if(open){close()}else{button.setAttribute('aria-expanded','true');button.setAttribute('aria-label','メニューを閉じる');menu.classList.add('is-open')}});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&button.getAttribute('aria-expanded')==='true')close(true)});window.addEventListener('resize',()=>{if(window.innerWidth>900)close()})})();
@@ -174,7 +186,7 @@
   <span class="proto-tag" id="check-data-status" role="status">助成制度を読み込んでいます</span>
 </header>
 
-<main>
+<main id="main-content" tabindex="-1">
   <aside class="source-notice" aria-label="掲載情報について"><strong>掲載情報について</strong><span>掲載情報は、主催者等の一次情報をもとに収集・整理しています。更新のタイミングにより、最新の情報と異なる場合があります。詳細・最新情報は、必ず各公式サイトでご確認ください。</span></aside>
   <aside class="beta-notice" aria-label="ベータ版について"><span class="beta-notice__label">BETA</span><p><strong>このウェブサイトは現在ベータ版です。</strong> ご要望・ご意見、掲載情報の訂正などがありましたら、<a href="https://docs.google.com/forms/d/e/1FAIpQLSc1pPGdqvVjMyocYNT7q-4JcVkn-c7c__ef1cveCDZ1Jf6hAQ/viewform" target="_blank" rel="noopener">フォーム</a>よりご連絡いただけると幸いです。</p></aside>
   <!-- 入力 -->
@@ -1581,7 +1593,7 @@ function run(){
     if(a.pr.cashflow.includes('未確認') && a.pr.genForFunder){
       s+=`<div class="qbox"><p class="h">🗒️ 助成元への確認事項（自動生成）</p><p>${escapeHtml(a.pr.genForFunder)}</p></div>`;
     }
-    s+=`${source ? `<div class="src">📄 出典: <a href="${source}" target="_blank" rel="noopener">${escapeHtml(a.pr.funder)} 公式ページ</a></div>` : ''}
+    s+=`${source ? `<div class="src">📄 出典: <a href="${source}" target="_blank" rel="noopener">${escapeHtml(a.pr.srcLabel || a.pr.funder + ' 公式ページ')}</a></div>` : ''}
       ${a.pr.verified ? `<p class="verified">最終確認 ${escapeHtml(a.pr.verified)}${a.pr.verificationSource ? `（${escapeHtml(a.pr.verificationSource)}）` : ''}</p>` : ''}
       ${a.pr.generic ? '<p class="verified">この制度は地域・分野などの自動判定です。個別の応募条件は公式要項でご確認ください。</p>' : ''}
     </div></div>`;

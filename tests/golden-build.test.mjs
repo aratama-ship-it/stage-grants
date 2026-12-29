@@ -49,6 +49,26 @@ test('固定基準日の生成HTMLがgolden snapshotと一致する', () => {
     });
     assert.equal(result.status, 0, `build failed\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
 
+    for (const path of htmlFilesUnder(outputDir)) {
+      const html = readFileSync(path, 'utf8');
+      assert.match(html, /<body>\s*<a class="skip-link" href="#main-content" tabindex="0">本文へ移動<\/a>/, path);
+      assert.equal(html.match(/href="#main-content"/g)?.length, 1, path);
+      assert.equal(html.match(/id="main-content"/g)?.length, 1, path);
+      assert.match(html, /<main id="main-content" tabindex="-1">/, path);
+      if (relative(outputDir, path) !== 'check.html') {
+        assert.match(html, /<aside class="site-notice"[^>]*>.*?<a href="[^"]*about\.html" tabindex="0">詳細<\/a>/, path);
+      }
+    }
+
+    const entries = JSON.parse(readFileSync(join(ROOT, 'data', 'programs.data.json'), 'utf8'));
+    const diagnosis = JSON.parse(readFileSync(join(outputDir, 'data', 'programs.data.json'), 'utf8'));
+    for (const entry of entries.filter(e => e.srcLabel)) {
+      const detail = readFileSync(join(outputDir, 'grants', entry.id + '.html'), 'utf8');
+      assert.equal(new URL(entry.src).protocol, 'https:', entry.id);
+      assert.ok(detail.includes(entry.srcLabel.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')), entry.id);
+      assert.equal(diagnosis.find(e => e.id === entry.id)?.srcLabel, entry.srcLabel, entry.id);
+    }
+
     const actual = buildSnapshot(outputDir);
     // 更新手順: UPDATE_GOLDEN_BUILD_SNAPSHOT=1 node --test tests/golden-build.test.mjs
     if (process.env.UPDATE_GOLDEN_BUILD_SNAPSHOT === '1') {
